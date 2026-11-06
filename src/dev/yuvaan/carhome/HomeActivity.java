@@ -107,12 +107,14 @@ public class HomeActivity extends Activity {
         startWeather();
         sessions = getSystemService(MediaSessionManager.class);
         main.postDelayed(this::resumeAfterBoot, 10 * 1000);
+        main.postDelayed(() -> CarTap.keepEnabled(this), 30 * 1000);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         hideBars();
+        CarTap.keepEnabled(this);
         watchMedia();
         main.removeCallbacks(tick);
         main.post(tick);

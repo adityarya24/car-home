@@ -2,6 +2,8 @@ package dev.yuvaan.carhome;
 
 import android.accessibilityservice.AccessibilityService;
 import android.annotation.SuppressLint;
+import android.content.Context;
+import android.provider.Settings;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
@@ -52,6 +54,26 @@ public class CarTap extends AccessibilityService {
     // search box shows the query, so an older results page isn't used.
     static void firstVideoSoon(String pkg, String query) {
         arm(pkg, new String[0], true, query.toLowerCase(Locale.ROOT));
+    }
+
+    // The box's own app (carsyso) rewrites the enabled accessibility list on
+    // every boot and leaves this service out, so the dock and the Back swipe
+    // vanish after a restart (6 Nov 2026). Home calls this on start and
+    // resume to put it back; platform signing gives WRITE_SECURE_SETTINGS.
+    static void keepEnabled(Context c) {
+        String me = c.getPackageName() + "/" + CarTap.class.getName();
+        try {
+            String now = Settings.Secure.getString(c.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (now == null) now = "";
+            for (String s : now.split(":")) if (s.equalsIgnoreCase(me)) return;
+            Settings.Secure.putString(c.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, now.isEmpty() ? me : now + ":" + me);
+            Settings.Secure.putInt(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+            Log.i(TAG, "Turned the accessibility service back on");
+        } catch (SecurityException e) {
+            Log.w(TAG, "Can't turn the accessibility service back on", e);
+        }
     }
 
     static boolean ready() {
