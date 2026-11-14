@@ -533,7 +533,7 @@ public class HomeActivity extends Activity {
     }
 
     private View mapsPanel() {
-        maps = new AppPanel(this, MAPS, "Maps", 1f);
+        maps = new AppPanel(this, MAPS, "Maps", 0.8f);
         return maps;
     }
 
