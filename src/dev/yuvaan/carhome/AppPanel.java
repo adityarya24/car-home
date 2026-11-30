@@ -76,8 +76,10 @@ final class AppPanel extends FrameLayout implements SurfaceHolder.Callback {
         try {
             int density = Math.round(activity.getResources().getDisplayMetrics().densityDpi * zoom);
             if (display == null) {
-                int flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC
-                        | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+                // Private (no FLAG_PUBLIC): other apps cannot see this display, so Google
+                // Messages no longer treats the panel as screen sharing and hides OTPs.
+                // Car Home owns the display, so it can still launch apps onto it.
+                int flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
                         | SUPPORTS_TOUCH | DESTROY_CONTENT_ON_REMOVAL | TRUSTED;
                 display = activity.getSystemService(DisplayManager.class).createVirtualDisplay(
                         "Car Home " + name, width, height, density, holder.getSurface(), flags);
