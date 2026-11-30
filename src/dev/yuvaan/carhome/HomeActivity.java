@@ -278,33 +278,41 @@ public class HomeActivity extends Activity {
         return box;
     }
 
-    // Album art on the left, as tall as the card; song, progress and
-    // controls beside it. Fills the space between the clock and the dock.
+    // Album art and song on top, progress under them, controls at the
+    // bottom. Fills the space between the clock and the dock.
     private View musicCard() {
         LinearLayout card = card();
-        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
         songIcon = new SquareImage(this);
         songIcon.setScaleType(ImageView.ScaleType.CENTER_CROP);
         songIcon.setBackground(Ui.glass(this, 14, 30));
         songIcon.setClipToOutline(true);
-        LinearLayout.LayoutParams art = new LinearLayout.LayoutParams(0, -1, 38);
-        art.gravity = Gravity.CENTER_VERTICAL;
-        card.addView(songIcon, art);
+        top.addView(songIcon, new LinearLayout.LayoutParams(-2, -1));
 
-        LinearLayout side = new LinearLayout(this);
-        side.setOrientation(LinearLayout.VERTICAL);
-        side.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setGravity(Gravity.CENTER_VERTICAL);
+        names.setPadding(Ui.dp(this, 12), 0, 0, 0);
         songTitle = Ui.text(this, "Nothing playing", 15, Color.WHITE, true);
+        songTitle.setSingleLine(false);
+        songTitle.setMaxLines(2);
         songArtist = Ui.text(this, "YT Music", 12, Color.argb(190, 255, 255, 255), false);
-        side.addView(songTitle);
-        side.addView(songArtist);
-        side.addView(gap(), new LinearLayout.LayoutParams(-1, 0, 1));
+        names.addView(songTitle);
+        names.addView(songArtist);
+        top.addView(names, new LinearLayout.LayoutParams(0, -1, 1));
+        card.addView(top, new LinearLayout.LayoutParams(-1, 0, 1));
+
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
         progress.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
         progress.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(90, 255, 255, 255)));
-        side.addView(progress, new LinearLayout.LayoutParams(-1, Ui.dp(this, 6)));
-        side.addView(gap(), new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(-1, Ui.dp(this, 6));
+        bar.setMargins(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        card.addView(progress, bar);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
@@ -312,8 +320,7 @@ public class HomeActivity extends Activity {
         playPause = control("▶\uFE0E", v -> transport(1));
         controls.addView(playPause, controlParams());
         controls.addView(control("⏭\uFE0E", v -> transport(2)), controlParams());
-        side.addView(controls);
-        card.addView(side, new LinearLayout.LayoutParams(0, -1, 62));
+        card.addView(controls);
 
         card.setOnClickListener(v -> {
             if (controller != null) Ui.open(this, controller.getPackageName());
