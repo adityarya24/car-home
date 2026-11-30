@@ -27,7 +27,7 @@ final class VoiceCommand {
     private static final Pattern VIDEO = Pattern.compile(
             "^(?:(?:play|put on|start|show) (.+)|(.+?) (?:bajao|chalao|lagao|sunao|dikhao|play karo))$");
     private static final Pattern ON_VIDEO = Pattern.compile("^(.+?) (?:on|in|par|pe) youtube$");
-    private static final Pattern ON_MUSIC = Pattern.compile("^(.+?) (?:on|in|par|pe) (?:youtube music|yt music|you tube music)$");
+    private static final Pattern ON_MUSIC = Pattern.compile("^(.+?) (?:on|in|par|pe) (?:youtube music|yt music|you tube music|spotify)$");
 
     static VoiceCommand parse(String spoken) {
         String s = spoken == null ? "" : spoken.toLowerCase(Locale.ROOT)

@@ -86,7 +86,7 @@ public class VoiceKey extends Activity {
                 if (!HomeActivity.playFromSearch(c.query)) {
                     start(new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
                             .putExtra(SearchManager.QUERY, c.query)
-                            .setPackage(HomeActivity.YT_MUSIC));
+                            .setPackage(HomeActivity.MUSIC));
                 }
                 break;
             case PLAY_VIDEO:

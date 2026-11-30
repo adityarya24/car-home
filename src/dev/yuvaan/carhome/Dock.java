@@ -52,7 +52,7 @@ final class Dock extends LinearLayout {
         addView(time, new LayoutParams(-1, Ui.dp(c, 30)));
 
         app(c, Ui.icon(c, HomeActivity.MAPS), v -> onMaps.run());
-        app(c, Ui.icon(c, HomeActivity.YT_MUSIC), v -> Ui.open(c, HomeActivity.YT_MUSIC));
+        app(c, Ui.icon(c, HomeActivity.MUSIC), v -> Ui.open(c, HomeActivity.MUSIC));
         app(c, Ui.icon(c, HomeActivity.YOUTUBE), v -> Ui.open(c, HomeActivity.YOUTUBE));
         app(c, Ui.icon(c, HomeActivity.DIALER), v -> Ui.open(c, HomeActivity.DIALER));
         last = app(c, dots, v -> {

@@ -58,7 +58,9 @@ public class HomeActivity extends Activity {
     static final String MAPS = "com.google.android.apps.maps";
     static final String YOUTUBE = "com.google.android.youtube";
     static final String SETTINGS = "com.android.settings";
-    static final String YT_MUSIC = "com.google.android.apps.youtube.music";
+    // The music app the dock, the card and spoken "play" use (Spotify since 30 Nov 2026).
+    static final String MUSIC = "com.spotify.music";
+    static final String MUSIC_BROWSER = "com.spotify.mediabrowserservice.mediabrowserservice.SpotifyMediaBrowserService";
     private static final String MEDIA = "media", LAST_APP = "lastApp", WAS_PLAYING = "wasPlaying", RESUMED_BOOT = "resumedBoot";
     static final String CARPLAY = "com.suding.speedplay";
     static final String DIALER = "com.google.android.dialer";
@@ -300,7 +302,7 @@ public class HomeActivity extends Activity {
         songTitle = Ui.text(this, "Nothing playing", 15, Color.WHITE, true);
         songTitle.setSingleLine(false);
         songTitle.setMaxLines(2);
-        songArtist = Ui.text(this, "YT Music", 12, Color.argb(190, 255, 255, 255), false);
+        songArtist = Ui.text(this, "Spotify", 12, Color.argb(190, 255, 255, 255), false);
         names.addView(songTitle);
         names.addView(songArtist);
         top.addView(names, new LinearLayout.LayoutParams(0, -1, 1));
@@ -324,7 +326,7 @@ public class HomeActivity extends Activity {
 
         card.setOnClickListener(v -> {
             if (controller != null) Ui.open(this, controller.getPackageName());
-            else Ui.open(this, YT_MUSIC);
+            else Ui.open(this, MUSIC);
         });
         musicCard = card;
         return card;
@@ -590,32 +592,46 @@ public class HomeActivity extends Activity {
         return maps != null && maps.open(route);
     }
 
-    // A spoken "play". YT Music's search intent only opens results, and a
-    // plain playFromSearch on its session fails ("entity not found"); it
-    // only searches for clients connected to its media browser, the way
-    // Android Auto does it.
+    // A spoken "play". Spotify's search intent only opens results. Its live
+    // session plays a search; with no session yet, try its media browser,
+    // then open the search and press Play on the first result.
     static boolean playFromSearch(String query) {
         HomeActivity h = live;
         if (h == null) return false;
+        // Spotify's browser only lets in its own allowlist ("No root for
+        // client"), but its live media session takes playFromSearch.
+        try {
+            for (MediaController c : h.sessions.getActiveSessions(new ComponentName(h, MediaListener.class))) {
+                PlaybackState st = c.getPlaybackState();
+                if (MUSIC.equals(c.getPackageName()) && st != null
+                        && (st.getActions() & PlaybackState.ACTION_PLAY_FROM_SEARCH) != 0) {
+                    c.getTransportControls().playFromSearch(query, new Bundle());
+                    Log.i("CarHomeVoice", "Spotify session playFromSearch " + query);
+                    return true;
+                }
+            }
+        } catch (SecurityException e) {
+            Log.w("CarHomeVoice", "No media access; trying Spotify's browser");
+        }
         MediaBrowser[] b = new MediaBrowser[1];
-        b[0] = new MediaBrowser(h, new ComponentName(YT_MUSIC, YT_MUSIC + ".mediabrowser.MusicBrowserService"),
+        b[0] = new MediaBrowser(h, new ComponentName(MUSIC, MUSIC_BROWSER),
                 new MediaBrowser.ConnectionCallback() {
                     @Override
                     public void onConnected() {
                         new MediaController(h, b[0].getSessionToken()).getTransportControls()
                                 .playFromSearch(query, new Bundle());
-                        Log.i("CarHomeVoice", "YT Music browser playFromSearch " + query);
+                        Log.i("CarHomeVoice", "Spotify browser playFromSearch " + query);
                         backHomeSoon();
                         h.main.postDelayed(b[0]::disconnect, 30000);
                     }
 
                     @Override
                     public void onConnectionFailed() {
-                        Log.w("CarHomeVoice", "YT Music browser refused us; searching and pressing Shuffle");
-                        CarTap.pressSoon(YT_MUSIC, "Shuffle", "Play", "Mix");
+                        Log.w("CarHomeVoice", "Spotify browser refused us; searching and pressing Play");
+                        CarTap.pressSoon(MUSIC, "Play");
                         backHomeSoon();
                         h.startActivity(new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-                                .putExtra(SearchManager.QUERY, query).setPackage(YT_MUSIC)
+                                .putExtra(SearchManager.QUERY, query).setPackage(MUSIC)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     }
                 }, null);
@@ -696,7 +712,7 @@ public class HomeActivity extends Activity {
     private void showMedia() {
         if (controller == null) {
             songTitle.setText("Nothing playing");
-            songArtist.setText("YT Music");
+            songArtist.setText("Spotify");
             songIcon.setImageDrawable(Ui.emojiIcon(this, "🎵"));
             playPause.setText("▶\uFE0E");
             return;
@@ -756,7 +772,7 @@ public class HomeActivity extends Activity {
 
     private void transport(int which) {
         if (controller == null) {
-            if (which == 1) Ui.open(this, YT_MUSIC);
+            if (which == 1) Ui.open(this, MUSIC);
             return;
         }
         MediaController.TransportControls t = controller.getTransportControls();

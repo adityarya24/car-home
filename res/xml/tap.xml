@@ -5,4 +5,4 @@
     android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="300"
-    android:packageNames="com.google.android.apps.youtube.music,com.google.android.youtube" />
+    android:packageNames="com.google.android.apps.youtube.music,com.google.android.youtube,com.spotify.music" />
