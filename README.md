@@ -133,12 +133,8 @@ behind, about 1000 px wide, to
 Home. The car fills the middle 81% of the width and its tyres touch the floor
 at 78% of the height; the rest is room for its glow and reflection.
 
-For a hello with the front of your car, add `front-dark.png` and
-`front-lit.png` (headlights off and on, same size and layout) there, and
-`engine.mp3` in the `greeting` folder: the engine starts, the lights flash and
-come on with the rev, then the greeting. The light times in `Welcome.java` are
-set for an engine that catches at 0.6
-seconds and revs at 3.4.
+For a hello with the front of your car, add `front-dark.png` (only its
+outline) and `front-lit.png` (headlights on), same size and layout, there.
 
 All of it stays on the box.
 

@@ -7,6 +7,8 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -34,12 +36,10 @@ import java.util.List;
 // the app: --es name on HomeActivity, and sound files in
 // Android/data/dev.yuvaan.carhome/files/greeting (see README).
 final class Welcome extends View {
-    // With pictures of the front of the car: the engine starts, the headlights
-    // flash and come on with the rev, and the view pulls back for the words.
-    // The times follow files/greeting/engine.mp3.
-    private static final float FRONT_SECONDS = 10.2f, PLAIN_SECONDS = 5.4f;
-    private static final long FRONT_VOICE_MS = 6200, PLAIN_VOICE_MS = 1700; // as the words appear
-    private static final String ENGINE = "engine.mp3";
+    // With pictures of the front of the car: its outline appears in the dark,
+    // the headlights warm up, then the words.
+    private static final float FRONT_SECONDS = 7.6f, PLAIN_SECONDS = 5.4f;
+    private static final long FRONT_VOICE_MS = 3900, PLAIN_VOICE_MS = 1700; // as the words appear
     private static final String PREFS = "welcome", NAME = "name", BOOT = "boot";
     private static final String TAG = "CarHomeWelcome";
 
@@ -51,7 +51,7 @@ final class Welcome extends View {
     private final String hello, name;
     private float at;
     private long began;
-    private MediaPlayer player, engine;
+    private MediaPlayer player;
 
     Welcome(Context c, int hour) {
         super(c);
@@ -97,18 +97,6 @@ final class Welcome extends View {
     private final Runnable voice = this::speak;
 
     void play() {
-        File f = lit == null ? null : new File(getContext().getExternalFilesDir("greeting"), ENGINE);
-        if (f == null || !f.exists()) {
-            begin();
-            return;
-        }
-        // The picture waits for the sound, so the lights stay on the beat.
-        engine = start(f, this::begin);
-        postDelayed(this::begin, 1500);
-    }
-
-    private void begin() {
-        if (began != 0) return;
         began = SystemClock.uptimeMillis();
         postDelayed(voice, lit != null ? FRONT_VOICE_MS : PLAIN_VOICE_MS);
         invalidate();
@@ -120,7 +108,7 @@ final class Welcome extends View {
         List<File> timed = new ArrayList<>(), any = new ArrayList<>();
         if (all != null) for (File f : all) {
             String n = f.getName().toLowerCase(java.util.Locale.ROOT);
-            if (!n.matches(".*\\.(mp3|m4a|ogg|wav)") || n.equals(ENGINE)) continue;
+            if (!n.matches(".*\\.(mp3|m4a|ogg|wav)")) continue;
             boolean other = false, mine = false;
             for (Part p : Part.values()) {
                 if (!n.startsWith(p.name().toLowerCase(java.util.Locale.ROOT))) continue;
@@ -137,10 +125,7 @@ final class Welcome extends View {
         File dir = getContext().getExternalFilesDir("greeting");
         List<File> files = choices(dir == null ? null : dir.listFiles(), part(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)));
         if (files.isEmpty()) return;
-        player = start(files.get((int) (Math.random() * files.size())), null);
-    }
-
-    private MediaPlayer start(File f, Runnable started) {
+        File f = files.get((int) (Math.random() * files.size()));
         AudioAttributes how = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         // Music that is already on goes quiet for it, as for a turn.
@@ -154,20 +139,17 @@ final class Welcome extends View {
             p.setOnPreparedListener(x -> {
                 am.requestAudioFocus(focus);
                 x.start();
-                if (started != null) started.run();
             });
             p.setOnCompletionListener(x -> {
                 x.release();
-                if (player == x) player = null;
-                if (engine == x) engine = null;
+                player = null;
                 am.abandonAudioFocusRequest(focus);
             });
             p.prepareAsync();
-            return p;
+            player = p;
         } catch (Exception e) {
             Log.w(TAG, "Can't play " + f, e);
             p.release();
-            return null;
         }
     }
 
@@ -176,9 +158,7 @@ final class Welcome extends View {
     public boolean onTouchEvent(MotionEvent e) {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
             removeCallbacks(voice);
-            for (MediaPlayer p : new MediaPlayer[]{player, engine}) {
-                if (p != null) try { p.setVolume(0, 0); } catch (IllegalStateException ignored) { }
-            }
+            if (player != null) try { player.setVolume(0, 0); } catch (IllegalStateException ignored) { }
             leave();
         }
         return true;
@@ -213,7 +193,7 @@ final class Welcome extends View {
         if (lit != null) drawFront(c, mid, h);
         else drawCar(c, mid, bottom, carW, on);
 
-        float said = lit != null ? over(6.0f, 7.1f) : over(2.0f, 2.7f), rise = (1 - said) * h * 0.03f;
+        float said = lit != null ? over(3.7f, 4.7f) : over(2.0f, 2.7f), rise = (1 - said) * h * 0.03f;
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         text.setColor(Color.WHITE);
@@ -228,25 +208,30 @@ final class Welcome extends View {
     }
 
     private void drawFront(Canvas c, float mid, float h) {
-        float back = over(4.1f, 6.7f);
-        float close = h * (1.52f + 0.02f * at), far = h * 0.72f;
-        float width = close + (far - close) * back;
-        float lampY = h * (0.44f + 0.15f * back);
+        float back = over(0, 5.5f), width = h * (0.92f - 0.22f * back);
+        float lampY = h * (0.55f + 0.065f * back), high = dark.height(width);
+        float bottom = lampY + high * (1 - CarPhoto.HEAD_Y);
 
-        // The body trembles with the engine: as it catches, a little at idle, most on the rev.
-        float rev = over(3.35f, 3.6f) - over(4.0f, 5.0f);
-        float shake = over(0.55f, 0.65f) * (0.35f + 1.1f * (1 - over(0.7f, 1.5f)) + 1.5f * rev) * (1 - over(5.2f, 6.2f));
-        lampY += shake * h / 480 * (float) Math.sin(at * 2 * Math.PI * 11);
-        float bottom = lampY + dark.height(width) * (1 - CarPhoto.HEAD_Y);
+        // The outline is drawn outwards from the middle of the car.
+        float drawn = over(0.3f, 2.1f);
+        if (drawn <= 0) return;
+        float reach = width * (0.45f + 0.75f * drawn);
+        int seen = Color.argb(Math.round(255 * over(0.3f, 1.6f)), 0, 0, 0);
+        int layer = c.saveLayer(0, 0, getWidth(), h, null);
+        dark.draw(c, mid, bottom, width, 255);
+        paint.setShader(new RadialGradient(mid, bottom - high * 0.6f, reach, new int[]{seen, seen, 0},
+                new float[]{0, 0.35f + 0.4f * drawn, 1}, Shader.TileMode.CLAMP));
+        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        c.drawRect(0, 0, getWidth(), h, paint);
+        paint.setXfermode(null);
+        paint.setShader(null);
+        c.restoreToCount(layer);
 
-        // Lamps warm up and die down rather than switch: two slow flashes, then on with the rev.
-        float on = Math.max(Math.max(over(0.62f, 0.86f) - over(1.0f, 1.55f), over(1.75f, 1.98f) - over(2.12f, 2.7f)),
-                over(3.35f, 3.75f));
-        dark.draw(c, mid, bottom, width, Math.round(255 * over(0, 0.6f)));
-        if (on <= 0) return;
+        // The lamps glow first, then light up the car around them.
+        float warm = over(2.3f, 2.9f), on = over(2.5f, 3.3f);
+        if (warm <= 0) return;
         lit.draw(c, mid, bottom, width, Math.round(255 * on));
-
-        float flare = on * (0.45f + 0.55f * Math.max(rev, 0.35f * (1 - over(2.6f, 2.8f))));
+        float flare = warm * (1 - 0.45f * over(3.2f, 4.6f));
         for (int side = -1; side <= 1; side += 2) {
             float x = mid + side * width * CarPhoto.HEAD_X;
             glow(c, x, lampY, width * 0.36f, 1, Math.round(150 * flare));
