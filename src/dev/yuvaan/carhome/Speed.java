@@ -48,8 +48,16 @@ final class Speed implements LocationListener {
 
     @Override
     public void onLocationChanged(Location l) {
-        fix(l.hasSpeed() ? l.getSpeed() * 3.6f : 0, SystemClock.elapsedRealtime());
+        fix(speed(l), SystemClock.elapsedRealtime());
         out.onSpeed(kmh, driving);
+    }
+
+    // Indoors a still box reports speeds smaller than their own error, enough
+    // to look like a drive. Only believe a speed that is larger than its error.
+    static float speed(Location l) {
+        if (!l.hasSpeed()) return 0;
+        float mps = l.getSpeed();
+        return l.hasSpeedAccuracy() && mps < l.getSpeedAccuracyMetersPerSecond() ? 0 : mps * 3.6f;
     }
 
     // Needed on older Androids, where these have no default body.

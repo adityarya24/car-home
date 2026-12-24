@@ -15,6 +15,8 @@ step install;      A install -r carhome.apk
 step "panels";     A shell settings put global enable_freeform_support 1
                    A shell settings put global force_resizable_activities 1
 step "now playing"; A shell cmd notification allow_listener dev.yuvaan.carhome/.MediaListener
+# Our map comes back when Google Maps' route notification goes away.
+step "route end";  A shell pm grant com.google.android.apps.maps android.permission.POST_NOTIFICATIONS
 step "weather";    A shell pm grant dev.yuvaan.carhome android.permission.ACCESS_COARSE_LOCATION
 step "speed";      A shell pm grant dev.yuvaan.carhome android.permission.ACCESS_FINE_LOCATION
 if [ -f carmap/carmap.apk ]; then
