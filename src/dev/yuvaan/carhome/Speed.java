@@ -17,6 +17,7 @@ final class Speed implements LocationListener {
     }
 
     static final float START_KMH = 10, STILL_KMH = 3;
+    static final int START_FIXES = 3; // one a second; a lone jump is GPS noise
     static final long PARKED_MS = 2 * 60 * 1000, QUIET_MS = 5000;
 
     private final LocationManager lm;
@@ -24,7 +25,7 @@ final class Speed implements LocationListener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean driving;
     private long lastFix = -QUIET_MS, lastMoved = -PARKED_MS;
-    private int kmh = -1;
+    private int kmh = -1, fast;
 
     Speed(Context c, Listener out) {
         lm = c.getSystemService(LocationManager.class);
@@ -68,7 +69,8 @@ final class Speed implements LocationListener {
         lastFix = now;
         // GPS wanders a little while standing still.
         kmh = speed < STILL_KMH ? 0 : Math.round(speed);
-        if (speed >= START_KMH) driving = true;
+        fast = speed >= START_KMH ? fast + 1 : 0;
+        if (fast >= START_FIXES) driving = true;
         if (speed >= STILL_KMH) lastMoved = now;
         settle(now);
     }
