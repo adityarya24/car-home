@@ -158,8 +158,7 @@ public class CarTap extends AccessibilityService {
     }
 
     private static boolean homeInFront() {
-        HomeActivity home = HomeActivity.live;
-        return home != null && home.hasWindowFocus();
+        return HomeActivity.live != null && HomeActivity.showing;
     }
 
     private void addDock() {

@@ -86,6 +86,8 @@ public class HomeActivity extends Activity {
     private View keys;
     private Keys keyboard;
     static volatile HomeActivity live;
+    // On screen. Not hasWindowFocus(): the map in the panel usually has that.
+    static volatile boolean showing;
 
     // The dock's map button swaps the panel between our map and Google Maps.
     void openMaps() {
@@ -141,12 +143,14 @@ public class HomeActivity extends Activity {
         main.removeCallbacks(tick);
         main.post(tick);
         showNight();
+        showing = true;
         CarTap.showOverApps(false);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        showing = false;
         CarTap.showOverApps(true);
         main.removeCallbacks(tick);
         try {
