@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ResolveInfo;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -39,7 +38,6 @@ public class AppsActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         FrameLayout root = new FrameLayout(this);
-        root.addView(new Ui.Wallpaper(this), new FrameLayout.LayoutParams(-1, -1));
         ScrollView scroll = new ScrollView(this);
         grid = new GridLayout(this);
         grid.setColumnCount(COLUMNS);
@@ -48,7 +46,7 @@ public class AppsActivity extends Activity {
         fill();
         scroll.addView(grid);
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackground(Ui.backdrop());
         setContentView(root);
     }
 
@@ -62,7 +60,7 @@ public class AppsActivity extends Activity {
         int hiddenCount = 0;
         for (ResolveInfo r : apps) {
             String pkg = r.activityInfo.packageName;
-            if (pkg.equals(getPackageName())) continue;
+            if (pkg.equals(getPackageName()) || pkg.equals(HomeActivity.CARMAP)) continue;
             // One package can have several icons (the vendor launcher has two).
             String key = pkg + "/" + r.activityInfo.name;
             boolean isHidden = hidden.contains(key);

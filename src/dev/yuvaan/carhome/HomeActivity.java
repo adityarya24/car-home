@@ -14,7 +14,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
@@ -123,7 +122,9 @@ public class HomeActivity extends Activity {
         live = this;
         siri = new SiriWatch(this);
         siri.start();
-        speed = new Speed(this, this::onSpeed);
+        speed = new Speed(this, (kmh, driving) -> {
+            if (android.os.SystemClock.uptimeMillis() > previewUntil) onSpeed(kmh, driving);
+        });
         speed.start();
         startWeather();
         sessions = getSystemService(MediaSessionManager.class);
@@ -172,7 +173,10 @@ public class HomeActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (intent.hasExtra("speed")) onSpeed(intent.getIntExtra("speed", 0), true);
+        if (intent.hasExtra("speed")) {
+            previewUntil = android.os.SystemClock.uptimeMillis() + 15000;
+            onSpeed(intent.getIntExtra("speed", 0), true);
+        }
         String name = intent.getStringExtra("name");
         if (name != null) Welcome.setName(this, name);
         if (name != null || intent.hasExtra("welcome")) welcome(root);
@@ -183,6 +187,8 @@ public class HomeActivity extends Activity {
         over.addView(w, new FrameLayout.LayoutParams(-1, -1));
         w.post(w::play);
     }
+
+    private long previewUntil; // --ei speed 48 holds the driving look for 15 s
 
     // Driving hides the shortcuts and gives their room to the speed and road.
     void onSpeed(int kmh, boolean driving) {
@@ -198,8 +204,7 @@ public class HomeActivity extends Activity {
 
     private View build() {
         root = new FrameLayout(this);
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.rgb(20, 24, 33), Color.rgb(12, 15, 21)}));
+        root.setBackground(Ui.backdrop());
 
         LinearLayout screen = new LinearLayout(this);
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
@@ -676,8 +681,10 @@ public class HomeActivity extends Activity {
         MediaMetadata m = controller.getMetadata();
         String title = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_TITLE);
         String artist = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        songTitle.setText(title == null ? "Unknown" : title);
-        songArtist.setText(artist == null ? "" : artist);
+        // A player that is open but has no song yet.
+        boolean empty = title == null || title.isEmpty();
+        songTitle.setText(empty ? "Nothing playing" : title);
+        songArtist.setText(empty || artist == null ? "" : artist);
         android.graphics.Bitmap art = m == null ? null : m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (art != null) songIcon.setImageBitmap(art);
         else songIcon.setImageDrawable(Ui.icon(this, controller.getPackageName()));
