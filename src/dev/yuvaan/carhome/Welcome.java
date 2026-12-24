@@ -83,9 +83,11 @@ final class Welcome extends View {
         return Part.NIGHT;
     }
 
+    private final Runnable voice = this::speak;
+
     void play() {
         began = SystemClock.uptimeMillis();
-        postDelayed(this::speak, VOICE_MS);
+        postDelayed(voice, VOICE_MS);
         invalidate();
     }
 
@@ -144,6 +146,7 @@ final class Welcome extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            removeCallbacks(voice);
             if (player != null) try { player.setVolume(0, 0); } catch (IllegalStateException ignored) { }
             leave();
         }
