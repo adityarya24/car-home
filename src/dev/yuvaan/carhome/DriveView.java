@@ -42,7 +42,7 @@ final class DriveView extends View {
     DriveView(Context c) {
         super(c);
         car = c.getDrawable(R.drawable.car);
-        photo = CarPhoto.load(c);
+        photo = CarPhoto.load(c, "car.png");
     }
 
     void setWeather(String line) {
