@@ -137,7 +137,8 @@ For a hello with the front of your car, add `front-dark.png` and
 `front-lit.png` (headlights off and on, same size and layout) there, and
 `engine.mp3` in the `greeting` folder: the engine starts, the lights flash and
 come on with the rev, then the greeting. The light times in `Welcome.java` are
-set for a rev at 1.85 and 3.5 seconds.
+set for an engine that catches at 0.6
+seconds and revs at 3.4.
 
 All of it stays on the box.
 

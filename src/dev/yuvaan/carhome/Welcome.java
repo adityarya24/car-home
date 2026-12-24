@@ -37,8 +37,8 @@ final class Welcome extends View {
     // With pictures of the front of the car: the engine starts, the headlights
     // flash and come on with the rev, and the view pulls back for the words.
     // The times follow files/greeting/engine.mp3.
-    private static final float FRONT_SECONDS = 8.2f, PLAIN_SECONDS = 5.4f;
-    private static final long FRONT_VOICE_MS = 4500, PLAIN_VOICE_MS = 1700; // as the words appear
+    private static final float FRONT_SECONDS = 10.2f, PLAIN_SECONDS = 5.4f;
+    private static final long FRONT_VOICE_MS = 6200, PLAIN_VOICE_MS = 1700; // as the words appear
     private static final String ENGINE = "engine.mp3";
     private static final String PREFS = "welcome", NAME = "name", BOOT = "boot";
     private static final String TAG = "CarHomeWelcome";
@@ -213,7 +213,7 @@ final class Welcome extends View {
         if (lit != null) drawFront(c, mid, h);
         else drawCar(c, mid, bottom, carW, on);
 
-        float said = lit != null ? over(4.1f, 4.8f) : over(2.0f, 2.7f), rise = (1 - said) * h * 0.03f;
+        float said = lit != null ? over(6.0f, 7.1f) : over(2.0f, 2.7f), rise = (1 - said) * h * 0.03f;
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         text.setColor(Color.WHITE);
@@ -228,21 +228,25 @@ final class Welcome extends View {
     }
 
     private void drawFront(Canvas c, float mid, float h) {
-        // Close up, creeping in; then back until the whole front is in view.
-        float back = over(2.9f, 4.2f);
-        float close = h * (1.52f + 0.05f * at), far = h * (0.70f + 0.02f * over(4.2f, seconds));
+        float back = over(4.1f, 6.7f);
+        float close = h * (1.52f + 0.02f * at), far = h * 0.72f;
         float width = close + (far - close) * back;
-        float lampY = h * (0.44f + 0.15f * back), high = dark.height(width);
-        float bottom = lampY + high * (1 - CarPhoto.HEAD_Y);
+        float lampY = h * (0.44f + 0.15f * back);
 
-        float on = Math.max(Math.max(over(0.64f, 0.70f) - over(0.80f, 0.92f), over(1.14f, 1.20f) - over(1.30f, 1.42f)),
-                over(1.82f, 1.92f));
+        // The body trembles with the engine: as it catches, a little at idle, most on the rev.
+        float rev = over(3.35f, 3.6f) - over(4.0f, 5.0f);
+        float shake = over(0.55f, 0.65f) * (0.35f + 1.1f * (1 - over(0.7f, 1.5f)) + 1.5f * rev) * (1 - over(5.2f, 6.2f));
+        lampY += shake * h / 480 * (float) Math.sin(at * 2 * Math.PI * 11);
+        float bottom = lampY + dark.height(width) * (1 - CarPhoto.HEAD_Y);
+
+        // Lamps warm up and die down rather than switch: two slow flashes, then on with the rev.
+        float on = Math.max(Math.max(over(0.62f, 0.86f) - over(1.0f, 1.55f), over(1.75f, 1.98f) - over(2.12f, 2.7f)),
+                over(3.35f, 3.75f));
         dark.draw(c, mid, bottom, width, Math.round(255 * over(0, 0.6f)));
         if (on <= 0) return;
         lit.draw(c, mid, bottom, width, Math.round(255 * on));
 
-        // Brightest as they come on and with each rev.
-        float flare = on * (0.45f + 0.55f * Math.max(1 - over(1.95f, 2.9f), 0.7f * (over(3.1f, 3.5f) - over(3.6f, 4.6f))));
+        float flare = on * (0.45f + 0.55f * Math.max(rev, 0.35f * (1 - over(2.6f, 2.8f))));
         for (int side = -1; side <= 1; side += 2) {
             float x = mid + side * width * CarPhoto.HEAD_X;
             glow(c, x, lampY, width * 0.36f, 1, Math.round(150 * flare));
