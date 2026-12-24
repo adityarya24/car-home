@@ -51,7 +51,7 @@ final class Welcome extends View {
     Welcome(Context c, int hour) {
         super(c);
         car = c.getDrawable(R.drawable.car).mutate();
-        photo = CarPhoto.load(c, "front.png");
+        photo = CarPhoto.load(c);
         hello = part(hour).hello;
         name = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NAME, "");
         // The tail lights of res/drawable/car.xml.
@@ -180,8 +180,8 @@ final class Welcome extends View {
         float carW = h * 0.62f * (1 + 0.06f * over(0, SECONDS)), mid = w / 2, bottom = h * 0.93f;
 
         float on = Math.max(over(0.35f, 0.45f) - over(0.6f, 0.7f), over(0.9f, 1.05f));
-        if (photo != null) drawPhoto(c, mid, bottom, carW, on);
-        else drawCar(c, mid, bottom, carW, on);
+        if (photo != null) bottom -= h * 0.05f; // room for its reflection
+        drawCar(c, mid, bottom, carW, on);
 
         float said = over(2.0f, 2.7f), rise = (1 - said) * h * 0.03f;
         text.setTextAlign(Paint.Align.CENTER);
@@ -197,37 +197,8 @@ final class Welcome extends View {
         else leave();
     }
 
-    // His own car faces us: its headlamps blink, then come on and light it up.
-    private void drawPhoto(Canvas c, float mid, float bottom, float width, float on) {
-        float lit = over(1.0f, 1.9f), top = bottom - photo.height(width);
-        if (lit > 0) {
-            // Their light on the ground in front of the car.
-            c.save();
-            c.translate(mid, bottom);
-            c.scale(1, 0.16f);
-            glow(c, 0, 0, width * 0.95f, Math.round(110 * lit));
-            c.restore();
-            photo.draw(c, mid, bottom, width, Math.round(255 * lit));
-        }
-        if (on <= 0) return;
-        float bright = on * (1 - 0.45f * over(1.6f, 2.4f)), y = top + photo.height(width) * CarPhoto.LAMP_Y;
-        for (float x : new float[]{CarPhoto.LAMP_LEFT, CarPhoto.LAMP_RIGHT}) {
-            float px = mid + (x - 0.5f) * width;
-            glow(c, px, y, width * 0.34f, Math.round(150 * bright));
-            glow(c, px, y, width * 0.09f, Math.round(255 * bright));
-        }
-    }
-
-    private void glow(Canvas c, float x, float y, float r, int alpha) {
-        paint.setShader(new RadialGradient(x, y, r, new int[]{Color.argb(alpha, 226, 238, 255),
-                Color.argb(alpha * 2 / 5, 226, 238, 255), Color.argb(alpha / 10, 226, 238, 255), Color.argb(0, 226, 238, 255)},
-                new float[]{0, 0.3f, 0.65f, 1}, Shader.TileMode.CLAMP));
-        c.drawCircle(x, y, r, paint);
-        paint.setShader(null);
-    }
-
     private void drawCar(Canvas c, float mid, float bottom, float carW, float on) {
-        float h = getHeight(), carH = carW * 0.7f, left = mid - carW / 2, top = bottom - carH, u = carW / 200;
+        float h = getHeight(), carH = photo == null ? carW * 0.7f : photo.height(carW), left = mid - carW / 2, top = bottom - carH, u = carW / 200;
         // The road ahead lights up from the car outwards. It starts behind the body.
         float beam = over(1.7f, 2.7f);
         if (beam > 0) {
@@ -245,7 +216,8 @@ final class Welcome extends View {
         }
 
         int body = Math.round(255 * over(1.0f, 1.9f));
-        if (body > 0) {
+        if (body > 0 && photo != null) photo.draw(c, mid, bottom, carW, body);
+        else if (body > 0) {
             car.setAlpha(body);
             car.setBounds(Math.round(left), Math.round(top), Math.round(left + carW), Math.round(bottom));
             car.draw(c);
@@ -255,12 +227,14 @@ final class Welcome extends View {
         if (on > 0) {
             float glow = on * (1 - 0.55f * over(1.6f, 2.4f));
             for (int side = -1; side <= 1; side += 2) {
-                float x = mid + side * 63 * u, y = top + 76 * u, r = 62 * u;
+                float x = mid + side * (photo == null ? 63 * u : carW * CarPhoto.LAMP_X);
+                float y = top + (photo == null ? 76 * u : carH * CarPhoto.LAMP_Y), r = 62 * u;
                 paint.setShader(new RadialGradient(x, y, r, Color.argb(Math.round(170 * glow), 255, 40, 60),
                         Color.argb(0, 255, 40, 60), Shader.TileMode.CLAMP));
                 c.drawCircle(x, y, r, paint);
             }
             paint.setShader(null);
+            if (photo != null) return; // its lamps are lit in the picture
             paint.setColor(Color.argb(Math.round(255 * on), 255, 52, 72));
             c.save();
             c.translate(left, top);
