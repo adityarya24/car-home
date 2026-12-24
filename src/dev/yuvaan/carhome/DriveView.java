@@ -29,6 +29,7 @@ final class DriveView extends View {
     private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL),
             medium = Typeface.create("sans-serif-medium", Typeface.NORMAL), plain = Typeface.create("sans-serif", Typeface.NORMAL);
     private final Drawable car;
+    private final CarPhoto front, rear;
     private final Path path = new Path();
     private Shader road, beam;
     private float shadedFor;
@@ -41,6 +42,8 @@ final class DriveView extends View {
     DriveView(Context c) {
         super(c);
         car = c.getDrawable(R.drawable.car);
+        front = CarPhoto.load(c, "front.png");
+        rear = CarPhoto.load(c, "rear.png");
     }
 
     void setWeather(String line) {
@@ -101,7 +104,7 @@ final class DriveView extends View {
             }
         }
         paint.setStyle(Paint.Style.FILL);
-        drawCar(c, mid, h - 20, 164);
+        drawCar(c, rear, mid, h - 20, 164);
 
         long at = SystemClock.uptimeMillis();
         if (kmh > 0) {
@@ -127,11 +130,15 @@ final class DriveView extends View {
                 BOARD - 34, android.text.TextUtils.TruncateAt.END);
         write(c, line.toString(), 18, 113, 15, DIM, plain, Paint.Align.LEFT);
         // Whatever height is left goes to the car.
-        float width = Math.min(200, (h - 122) / 0.7f);
-        if (width > 70) drawCar(c, BOARD / 2, h - 2, width);
+        float width = Math.min(200, front == null ? (h - 122) / 0.7f : (h - 132) / front.height(1));
+        if (width > 70) drawCar(c, front, BOARD / 2, h - 2, width);
     }
 
-    private void drawCar(Canvas c, float mid, float bottom, float width) {
+    private void drawCar(Canvas c, CarPhoto photo, float mid, float bottom, float width) {
+        if (photo != null) {
+            photo.draw(c, mid, bottom, width, 255);
+            return;
+        }
         float height = width * 0.7f;
         car.setBounds(Math.round(mid - width / 2), Math.round(bottom - height), Math.round(mid + width / 2), Math.round(bottom));
         car.draw(c);
