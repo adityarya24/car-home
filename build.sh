@@ -11,10 +11,10 @@ KEYS=${KEYS:-keys}
 fp=$(openssl x509 -in "$KEYS/platform.x509.pem" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d :)
 [ "$fp" = C8A2E9BCCF597C2FB6DC66BEE293FC13F2FC47EC77BC6B2B0D52C11F51192AB8 ] || { echo "Platform certificate mismatch"; exit 1; }
 python3 -c 'import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ("out/classes", "out/dex")]'
-mkdir -p out/classes out/dex
+mkdir -p out/classes out/dex out/gen
 "$BT/aapt2" compile --dir res -o out/res.zip
-"$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -o out/base.apk out/res.zip
-javac -encoding UTF-8 --release 11 -classpath "$JAR" -d out/classes $(find src -name '*.java')
+"$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml --java out/gen -o out/base.apk out/res.zip
+javac -encoding UTF-8 --release 11 -classpath "$JAR" -d out/classes $(find src out/gen -name '*.java')
 jar cf out/classes.jar -C out/classes .
 "$BT/d8" --release --min-api 31 --lib "$JAR" --output out/dex out/classes.jar
 jar uf out/base.apk -C out/dex classes.dex

@@ -1,0 +1,106 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="maplibre-gl.css">
+<script src="maplibre-gl.js"></script>
+<style>
+html, body, #map { margin: 0; height: 100%; background: #10151f; overflow: hidden }
+.maplibregl-ctrl-attrib { font-size: 9px; background: #10151fb0 !important }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib a { color: #8d96a6 !important }
+#back { position: absolute; right: 14px; bottom: 34px; width: 60px; height: 60px; border: 0; border-radius: 30px;
+  background: #1b212d; display: none; place-items: center }
+#note { position: absolute; left: 14px; top: 14px; padding: 9px 14px; border-radius: 13px; background: #1b212d;
+  color: #aeb6c4; font: 15px Roboto, sans-serif; display: none }
+</style>
+<div id="map"></div>
+<button id="back" aria-label="Back to my car"><svg width="28" height="28" viewBox="0 0 24 24" fill="#3d8bff"><path d="M12 3l7.500 17-7.500-4-7.500 4z"/></svg></button>
+<div id="note">Map needs internet</div>
+<script>
+const STYLE = 'https://tiles.openfreemap.org/styles/dark', LOOK_MS = 12000;
+const back = document.getElementById('back'), note = document.getElementById('note');
+const start = location.hash.slice(1).split(',').map(Number);
+const at = start.length === 2 && start.every(Number.isFinite) ? [start[1], start[0]] : [77.2090, 28.6139];
+let map, marker, here = null, bearing = 0, zoom = 16.2, looking = 0;
+
+// OpenFreeMap's dark style in Car Home's colours, with no shop names or icons.
+function paint(style) {
+  style.layers = style.layers.filter(l => !/poi|housenumber/.test(l.id));
+  for (const l of style.layers) {
+    const p = l.paint = l.paint || {}, id = l.id;
+    if (l.type === 'background') p['background-color'] = '#10151f';
+    if (l.type === 'fill') {
+      delete p['fill-pattern'];
+      if (/water/.test(id)) p['fill-color'] = '#15324f';
+      else if (/park|wood|grass|green|landcover/.test(id)) p['fill-color'] = '#13261f';
+      else if (/building/.test(id)) p['fill-color'] = '#1b2230';
+    }
+    if (l.type === 'line' && /highway|road|motorway|street|bridge|tunnel/.test(id))
+      p['line-color'] = /motorway|major|trunk|primary/.test(id) ? '#5b6b86' : '#303b4e';
+    if (l.type === 'symbol') { p['text-color'] = '#c3ccda'; p['text-halo-color'] = '#10151f'; }
+  }
+  return style;
+}
+
+async function open() {
+  let style;
+  try {
+    style = await (await fetch(STYLE)).json();
+  } catch (e) {
+    // Just booted, or no signal.
+    note.style.display = 'block';
+    setTimeout(open, 10000);
+    return;
+  }
+  note.style.display = 'none';
+  map = new maplibregl.Map({ container: 'map', style: paint(style), center: here || at, zoom, pitch: 55, bearing,
+    attributionControl: { compact: false }, fadeDuration: 0, pixelRatio: 1, maxPitch: 60 });
+  map.on('load', () => {
+    map.addLayer({ id: 'buildings-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 15,
+      paint: { 'fill-extrusion-color': '#253047', 'fill-extrusion-opacity': 0.75,
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8] } });
+    if (here) place();
+  });
+  for (const e of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'])
+    map.on(e, ev => { if (ev.originalEvent) look(); });
+}
+
+// A touch lets go of the car for a while, then the map comes back to it.
+function look() {
+  clearTimeout(looking);
+  looking = setTimeout(follow, LOOK_MS);
+  back.style.display = 'grid';
+}
+
+function follow() {
+  clearTimeout(looking);
+  looking = 0;
+  back.style.display = 'none';
+  if (here) move(800);
+}
+back.onclick = follow;
+
+function place() {
+  if (!marker) {
+    const el = document.createElement('div');
+    el.innerHTML = '<svg width="46" height="46" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#3d8bff" opacity=".25"/><path d="M12 4l5.500 13.500-5.500-3-5.500 3z" fill="#fff" stroke="#3d8bff" stroke-width="1.500" stroke-linejoin="round"/></svg>';
+    marker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(here).addTo(map);
+  }
+  marker.setLngLat(here).setRotation(bearing);
+  if (!looking) move(1000);
+}
+
+// The car sits low on the screen, so most of it shows the road ahead.
+function move(ms) {
+  map.easeTo({ center: here, bearing, zoom, pitch: 55, duration: ms, easing: t => t,
+    padding: { top: map.getContainer().clientHeight * 0.4, bottom: 0, left: 0, right: 0 } });
+}
+
+// From MapActivity, once a second. Faster shows more road ahead.
+function car(lat, lon, head, kmh) {
+  here = [lon, lat];
+  if (head !== null) bearing = head;
+  zoom = kmh > 80 ? 14.6 : kmh > 45 ? 15.4 : 16.2;
+  if (map && map.loaded !== undefined) place();
+}
+open();
+</script>

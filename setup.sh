@@ -16,6 +16,12 @@ step "panels";     A shell settings put global enable_freeform_support 1
                    A shell settings put global force_resizable_activities 1
 step "now playing"; A shell cmd notification allow_listener dev.yuvaan.carhome/.MediaListener
 step "weather";    A shell pm grant dev.yuvaan.carhome android.permission.ACCESS_COARSE_LOCATION
+step "speed";      A shell pm grant dev.yuvaan.carhome android.permission.ACCESS_FINE_LOCATION
+if [ -f carmap/carmap.apk ]; then
+  step "own map";  A install -r carmap/carmap.apk
+                   A shell pm grant dev.yuvaan.carmap android.permission.ACCESS_COARSE_LOCATION
+                   A shell pm grant dev.yuvaan.carmap android.permission.ACCESS_FINE_LOCATION
+fi
 step "keyboard";   A shell ime enable dev.yuvaan.carhome/.CarIme
                    A shell ime set dev.yuvaan.carhome/.CarIme
 step "voice taps + Back swipe"

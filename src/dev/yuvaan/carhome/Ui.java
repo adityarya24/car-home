@@ -33,6 +33,13 @@ final class Ui {
         return g;
     }
 
+    static Drawable flat(Context c, float radius, int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(c, radius));
+        return g;
+    }
+
     static TextView text(Context c, String s, float sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);

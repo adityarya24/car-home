@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A dark grey Maruti S-Cross from behind. Swap this file for your own car. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="200dp" android:height="140dp" android:viewportWidth="200" android:viewportHeight="140">
+    <path android:fillColor="#8C000000" android:pathData="M8,128a92,9 0 1,0 184,0a92,9 0 1,0 -184,0z" />
+    <path android:fillColor="#FF0B0D11" android:pathData="M27,98h14a7,7 0 0 1 7,7v18a7,7 0 0 1 -7,7h-14a7,7 0 0 1 -7,-7v-18a7,7 0 0 1 7,-7z" />
+    <path android:fillColor="#FF0B0D11" android:pathData="M159,98h14a7,7 0 0 1 7,7v18a7,7 0 0 1 -7,7h-14a7,7 0 0 1 -7,-7v-18a7,7 0 0 1 7,-7z" />
+    <path android:fillColor="#FF4A4E57" android:pathData="M36,57l-14,-1a6,6 0 0 0 0,11l12,1zM164,57l14,-1a6,6 0 0 1 0,11l-12,1z" />
+    <path android:pathData="M50,14Q100,4 150,14L170,58Q182,64 183,82V108Q182,118 170,118H30Q18,118 17,108V82Q18,64 30,58Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:endX="0" android:startY="8" android:endY="118"
+                android:startColor="#FF7F848D" android:endColor="#FF3A3E46" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M58,21Q100,13 142,21L156,54Q100,60 44,54Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:endX="0" android:startY="15" android:endY="58"
+                android:startColor="#FF2B3442" android:endColor="#FF0E131B" />
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="#FFC9CED6" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M47,22Q50,10 58,8M153,22Q150,10 142,8" />
+    <path android:fillColor="#FFE0263A" android:pathData="M20,70Q34,64 56,70L54,84Q34,84 19,86ZM180,70Q166,64 144,70L146,84Q166,84 181,86Z" />
+    <path android:fillColor="#FFD5DAE1" android:pathData="M60,70h80v4h-80z" />
+    <path android:fillColor="#FFF4F5F7" android:pathData="M74,79h52v14h-52z" />
+    <path android:fillColor="#FF16191E" android:pathData="M22,100H178V108Q177,118 168,118H32Q23,118 22,108Z" />
+    <path android:fillColor="#FFB9BFC8" android:pathData="M66,109H134L128,118H72Z" />
+</vector>

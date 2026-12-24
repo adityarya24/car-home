@@ -6,8 +6,11 @@ driving, so I wrote this one.
 
 Demo: https://x.com/adityarya_ai/status/2113925581184414074
 
-- **One screen**: Google Maps runs live inside the home screen, next to the
-  clock, weather and what's playing.
+- **Two looks**: driving shows your speed over your car on the road; parked shows
+  the clock, weather and shortcuts. It switches by itself, from the box's GPS.
+- **Its own map**: a dark 3D map follows the car. Ask for a route and the same
+  panel becomes Google Maps, with live traffic, until you arrive. The map button
+  in the dock swaps them by hand.
 - **Voice on the steering button**: press it, say "navigate to India Gate" or
   "play Paint the Town Red". English and Hinglish both work.
 - **Kids mode**: one tap gives YouTube on 60% of the screen and Maps on 40%.
@@ -15,7 +18,7 @@ Demo: https://x.com/adityarya_ai/status/2113925581184414074
 - **Big keyboard** for typing in Maps and YouTube without squinting.
 - **Swipe from the left edge for Back**, even in full-screen apps.
 
-Plain Java, no Gradle, no libraries. About 2,700 lines.
+Plain Java, no Gradle. The only library is MapLibre, inside the map app.
 
 ## Will it work on my box?
 
@@ -107,14 +110,20 @@ Needs JDK 17 and the Android SDK (build-tools 34, platform android-34).
 2. `ANDROID_SDK=/path/to/sdk JDK=/path/to/jdk/bin ./build.sh` (Windows:
    `build.ps1`). The script checks the key's fingerprint before signing.
 
+The map is a second, ordinary app in `carmap/`: `./carmap/build.sh` makes
+`carmap/carmap.apk`, and `setup.sh` installs it if it is there. Without it, the
+panel shows Google Maps all the time.
+
+The car is one drawing, `res/drawable/car.xml`. Swap it for yours.
+
 ## Handy adb commands
 
 - Test voice without talking:
   `adb shell am start -n dev.yuvaan.carhome/.VoiceKey --es say "navigate to India Gate"`
-- Preview the sky: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --es sky RAIN --ez night true`
+- Preview the driving screen: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --ei speed 48`
 
 ## Privacy
 
-No accounts, no analytics. Weather comes from open-meteo.com and the place name
-from OpenStreetMap, using the box's last location. Your home address stays on
+No accounts, no analytics. Weather comes from open-meteo.com, the place name
+from OpenStreetMap and the map from openfreemap.org, using the box's last location. Your home address stays on
 the box.

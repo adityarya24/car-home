@@ -34,8 +34,9 @@ final class AppPanel extends FrameLayout implements SurfaceHolder.Callback {
     private static final long WATCH_MS = 3000;
 
     private final Activity activity;
-    final String pkg;
-    private final String name;
+    // Which app the panel shows; show() changes it.
+    String pkg;
+    private String name;
     private final float zoom;
     private Object taskManager;
     private Method setFocusedTask;
@@ -48,7 +49,7 @@ final class AppPanel extends FrameLayout implements SurfaceHolder.Callback {
 
     // zoom < 1 gives the app more room (smaller UI), so YouTube lays out
     // like a tablet instead of a cramped phone.
-    AppPanel(Activity activity, String pkg, String name, float zoom) {
+    AppPanel(Activity activity, String pkg, String name, float zoom, int cornerDp) {
         super(activity);
         this.activity = activity;
         this.pkg = pkg;
@@ -56,7 +57,7 @@ final class AppPanel extends FrameLayout implements SurfaceHolder.Callback {
         this.zoom = zoom;
         surface = new SurfaceView(activity);
         addView(surface, new LayoutParams(-1, -1));
-        roundCorners(Ui.dp(activity, 18));
+        if (cornerDp > 0) roundCorners(Ui.dp(activity, cornerDp));
         error = Ui.text(activity, "", 14, Color.WHITE, false);
         error.setGravity(Gravity.CENTER);
         error.setVisibility(GONE);
@@ -161,6 +162,14 @@ final class AppPanel extends FrameLayout implements SurfaceHolder.Callback {
         } catch (Exception e) {
             showError("Can't open " + name, e);
         }
+    }
+
+    // Brings another app to the front of this panel. The one it covers stays
+    // open behind it, so going back is quick.
+    void show(String pkg, String name) {
+        this.pkg = pkg;
+        this.name = name;
+        openApp();
     }
 
     // Starts an intent (say, a Maps route) inside this panel.

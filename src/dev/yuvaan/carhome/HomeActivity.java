@@ -10,12 +10,11 @@ import android.util.Log;
 import android.media.AudioManager;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
-import android.widget.ProgressBar;
-import android.os.SystemClock;
-import android.content.res.ColorStateList;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
@@ -43,7 +42,6 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextClock;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -56,6 +54,8 @@ import java.util.Scanner;
 
 public class HomeActivity extends Activity {
     static final String MAPS = "com.google.android.apps.maps";
+    // Our own map (carmap/), shown until a route needs Google's.
+    static final String CARMAP = "dev.yuvaan.carmap";
     static final String YOUTUBE = "com.google.android.youtube";
     static final String SETTINGS = "com.android.settings";
     // The music app the dock, the card and spoken "play" use (Spotify since 30 Nov 2026).
@@ -66,18 +66,17 @@ public class HomeActivity extends Activity {
     static final String DIALER = "com.google.android.dialer";
 
     // Left column and Maps panel, as layout weights.
-    private static final int LEFT_WEIGHT = 34, MAPS_WEIGHT = 66;
+    private static final int LEFT_WEIGHT = 37, MAPS_WEIGHT = 63;
     // Home address (set on the first tap of Home, long press to change), the
     // exact point of the suggestion it was picked from, and the last location
     // fix, kept for boots before Maps has a new one.
     private static final String PLACES = "places", HOME = "home", HOME_AT = "homeAt", LAST_LAT = "lat", LAST_LON = "lon";
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private TextView weather, songTitle, songArtist, playPause;
-    private ImageView songIcon;
-    private ProgressBar progress;
+    private TextView songTitle, songArtist;
+    private ImageView songIcon, playPause;
     private View musicCard;
-    private static final String LIGHT = "✨ Ambient light";
+    private static final String LIGHT = "Lights";
     private MediaController controller;
     private MediaSessionManager sessions;
     private AppPanel maps, video;
@@ -89,15 +88,32 @@ public class HomeActivity extends Activity {
     private Keys keyboard;
     static volatile HomeActivity live;
 
+    // The dock's map button swaps the panel between our map and Google Maps.
     void openMaps() {
-        maps.openApp();
+        if (maps.pkg.equals(CARMAP) || !Ui.installed(this, CARMAP)) maps.show(MAPS, "Maps");
+        else maps.show(CARMAP, "Map");
     }
-    private Ui.Wallpaper wallpaper;
+
+    // Google Maps started or ended a route. Going from one route to the next
+    // drops its notification for a moment, so wait before switching back.
+    void onRoute(boolean on) {
+        main.post(() -> {
+            main.removeCallbacks(ourMap);
+            if (!on) main.postDelayed(ourMap, AFTER_ROUTE_MS);
+        });
+    }
+
+    private static final long AFTER_ROUTE_MS = 20 * 1000;
+    private final Runnable ourMap = () -> {
+        if (maps != null && maps.pkg.equals(MAPS) && Ui.installed(this, CARMAP)) maps.show(CARMAP, "Map");
+    };
+
+    private DriveView drive;
+    private Speed speed;
+    private View shortcuts;
     private View nightShade;
     // From the weather call; null until it has answered once.
     private static volatile Boolean isDay;
-    private static volatile Sky.Kind skyKind = Sky.Kind.CLEAR;
-    private Sky sky;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -106,6 +122,8 @@ public class HomeActivity extends Activity {
         live = this;
         siri = new SiriWatch(this);
         siri.start();
+        speed = new Speed(this, this::onSpeed);
+        speed.start();
         startWeather();
         sessions = getSystemService(MediaSessionManager.class);
         main.postDelayed(this::resumeAfterBoot, 10 * 1000);
@@ -139,6 +157,7 @@ public class HomeActivity extends Activity {
     protected void onDestroy() {
         if (live == this) live = null;
         if (siri != null) siri.stop();
+        if (speed != null) speed.stop();
         if (keys != null) getWindowManager().removeView(keys);
         if (maps != null) maps.release();
         if (video != null) video.release();
@@ -147,19 +166,19 @@ public class HomeActivity extends Activity {
         super.onDestroy();
     }
 
-    // Preview a sky over adb: am start -n dev.yuvaan.carhome/.HomeActivity --es sky RAIN --ez night false
-    // or a wallpaper: --es wall AURORA
+    // Preview the driving screen over adb, until the next GPS check:
+    // am start -n dev.yuvaan.carhome/.HomeActivity --ei speed 48
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        String wall = intent.getStringExtra("wall");
-        if (wall != null) wallpaper.setLook(Ui.Wallpaper.Look.valueOf(wall));
-        String k = intent.getStringExtra("sky");
-        if (k == null) return;
-        // Holds until the next weather call.
-        skyKind = Sky.Kind.valueOf(k);
-        isDay = !intent.getBooleanExtra("night", false);
-        showNight();
+        if (intent.hasExtra("speed")) onSpeed(intent.getIntExtra("speed", 0), true);
+    }
+
+    // Driving hides the shortcuts and gives their room to the speed and road.
+    void onSpeed(int kmh, boolean driving) {
+        drive.setSpeed(kmh);
+        drive.setDriving(driving);
+        shortcuts.setVisibility(driving ? View.GONE : View.VISIBLE);
     }
 
     @Override
@@ -169,14 +188,12 @@ public class HomeActivity extends Activity {
 
     private View build() {
         FrameLayout root = new FrameLayout(this);
-        wallpaper = new Ui.Wallpaper(this);
-        root.addView(wallpaper, new FrameLayout.LayoutParams(-1, -1));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(20, 24, 33), Color.rgb(12, 15, 21)}));
 
         LinearLayout screen = new LinearLayout(this);
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
         row = new LinearLayout(this);
-        int pad = Ui.dp(this, 10);
-        row.setPadding(pad, pad, pad, pad);
         screen.addView(row, new LinearLayout.LayoutParams(0, -1, 1));
         // The same bar CarTap shows over apps, so the apps never move.
         screen.addView(new Dock(this, this::openMaps, false), new LinearLayout.LayoutParams(Ui.dp(this, Dock.WIDTH_DP), -1));
@@ -186,13 +203,22 @@ public class HomeActivity extends Activity {
         this.left = left;
         row.addView(left, new LinearLayout.LayoutParams(0, -1, LEFT_WEIGHT));
 
-        left.addView(skyCard(clockCard()), new LinearLayout.LayoutParams(-1, -2));
-        left.addView(gap(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 8)));
-        left.addView(musicCard(), new LinearLayout.LayoutParams(-1, 0, 1));
-        left.addView(gap(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 8)));
-        left.addView(shortcuts(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 94)));
+        drive = new DriveView(this);
+        // Long press for every installed app.
+        drive.setOnLongClickListener(v -> {
+            startActivity(new Intent(this, AppsActivity.class));
+            return true;
+        });
+        left.addView(drive, new LinearLayout.LayoutParams(-1, 0, 1));
+        int side = Ui.dp(this, 10);
+        shortcuts = shortcuts();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(side, Ui.dp(this, 6), side, 0);
+        left.addView(shortcuts, lp);
+        lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 66));
+        lp.setMargins(side, Ui.dp(this, 8), side, side);
+        left.addView(musicCard(), lp);
 
-        row.addView(gap(), new LinearLayout.LayoutParams(Ui.dp(this, 10), -1));
         row.addView(mapsPanel(), new LinearLayout.LayoutParams(0, -1, MAPS_WEIGHT));
         // Night: a light shade over everything, Maps included, so the screen
         // doesn't glare or reflect in the windscreen. It never takes touches.
@@ -230,100 +256,34 @@ public class HomeActivity extends Activity {
         });
     }
 
-    private View gap() {
-        return new View(this);
-    }
-
-    private View clockCard() {
-        LinearLayout card = card();
-        TextClock time = new TextClock(this);
-        time.setFormat12Hour("h:mm");
-        time.setFormat24Hour("h:mm");
-        time.setTextSize(46);
-        time.setTextColor(Color.WHITE);
-        time.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
-        TextClock ampm = new TextClock(this);
-        ampm.setFormat12Hour("a");
-        ampm.setFormat24Hour("a");
-        ampm.setTextSize(18);
-        ampm.setTextColor(Color.argb(220, 255, 255, 255));
-        ampm.setPadding(Ui.dp(this, 6), 0, 0, 0);
-        LinearLayout clock = new LinearLayout(this);
-        clock.addView(time);
-        clock.addView(ampm);
-        card.addView(clock);
-        TextClock date = new TextClock(this);
-        date.setFormat12Hour("EEEE, d MMMM");
-        date.setFormat24Hour("EEEE, d MMMM");
-        date.setTextSize(13);
-        date.setTextColor(Color.argb(200, 255, 255, 255));
-        card.addView(date);
-        weather = Ui.text(this, "Weather…", 13, Color.argb(200, 255, 255, 255), false);
-        card.addView(weather);
-        // Long press the clock for every installed app.
-        card.setOnLongClickListener(v -> {
-            startActivity(new Intent(this, AppsActivity.class));
-            return true;
-        });
-        return card;
-    }
-
-    // The clock card over a live weather sky, clipped to the card's corners.
-    private View skyCard(View card) {
-        FrameLayout box = new FrameLayout(this);
-        box.setBackground(Ui.glass(this, 22, 30));
-        box.setClipToOutline(true);
-        sky = new Sky(this);
-        box.addView(sky, new FrameLayout.LayoutParams(-1, -1));
-        card.setBackground(null);
-        box.addView(card, new FrameLayout.LayoutParams(-1, -2));
-        return box;
-    }
-
-    // Album art and song on top, progress under them, controls at the
-    // bottom. Fills the space between the clock and the dock.
+    // Art, song, and two big buttons in one strip. Tap it for the music app.
     private View musicCard() {
-        LinearLayout card = card();
-        card.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.flat(this, 16, TILE));
+        int p = Ui.dp(this, 8);
+        card.setPadding(p, p, 0, p);
         songIcon = new SquareImage(this);
         songIcon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        songIcon.setBackground(Ui.glass(this, 14, 30));
+        songIcon.setBackground(Ui.flat(this, 11, TILE));
         songIcon.setClipToOutline(true);
-        top.addView(songIcon, new LinearLayout.LayoutParams(-2, -1));
+        card.addView(songIcon, new LinearLayout.LayoutParams(-2, -1));
 
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
         names.setGravity(Gravity.CENTER_VERTICAL);
-        names.setPadding(Ui.dp(this, 12), 0, 0, 0);
-        songTitle = Ui.text(this, "Nothing playing", 15, Color.WHITE, true);
+        names.setPadding(Ui.dp(this, 9), 0, 0, 0);
+        songTitle = Ui.text(this, "Nothing playing", 14, Color.WHITE, true);
         songTitle.setSingleLine(false);
         songTitle.setMaxLines(2);
-        songArtist = Ui.text(this, "Spotify", 12, Color.argb(190, 255, 255, 255), false);
+        songArtist = Ui.text(this, "Spotify", 12, Color.rgb(151, 160, 176), false);
         names.addView(songTitle);
         names.addView(songArtist);
-        top.addView(names, new LinearLayout.LayoutParams(0, -1, 1));
-        card.addView(top, new LinearLayout.LayoutParams(-1, 0, 1));
+        card.addView(names, new LinearLayout.LayoutParams(0, -1, 1));
 
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(1000);
-        progress.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
-        progress.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(90, 255, 255, 255)));
-        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(-1, Ui.dp(this, 6));
-        bar.setMargins(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
-        card.addView(progress, bar);
-
-        LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.CENTER);
-        controls.addView(control("⏮\uFE0E", v -> transport(0)), controlParams());
-        playPause = control("▶\uFE0E", v -> transport(1));
-        controls.addView(playPause, controlParams());
-        controls.addView(control("⏭\uFE0E", v -> transport(2)), controlParams());
-        card.addView(controls);
-
+        playPause = control(R.drawable.ic_play, v -> transport(1));
+        card.addView(playPause, new LinearLayout.LayoutParams(Ui.dp(this, 42), -1));
+        card.addView(control(R.drawable.ic_next, v -> transport(2)), new LinearLayout.LayoutParams(Ui.dp(this, 42), -1));
         card.setOnClickListener(v -> {
             if (controller != null) Ui.open(this, controller.getPackageName());
             else Ui.open(this, MUSIC);
@@ -331,6 +291,8 @@ public class HomeActivity extends Activity {
         musicCard = card;
         return card;
     }
+
+    private static final int TILE = Color.rgb(27, 33, 45);
 
     // Square, as big as its slot allows, so the art grows with the card.
     private static final class SquareImage extends ImageView {
@@ -345,59 +307,38 @@ public class HomeActivity extends Activity {
 
     private final Runnable tick = new Runnable() {
         public void run() {
-            showProgress();
+            drive.invalidate(); // the clock
             main.postDelayed(this, 1000);
         }
     };
 
-    private void showProgress() {
-        PlaybackState s = controller == null ? null : controller.getPlaybackState();
-        MediaMetadata m = controller == null ? null : controller.getMetadata();
-        long length = m == null ? 0 : m.getLong(MediaMetadata.METADATA_KEY_DURATION);
-        if (s == null || length <= 0) {
-            progress.setProgress(0);
-            return;
-        }
-        long at = s.getPosition();
-        if (s.getState() == PlaybackState.STATE_PLAYING) {
-            at += (long) ((SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime()) * s.getPlaybackSpeed());
-        }
-        progress.setProgress((int) Math.min(1000, Math.max(0, at * 1000 / length)));
+    private ImageView control(int icon, View.OnClickListener l) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(icon);
+        int p = Ui.dp(this, 9);
+        v.setPadding(p, p, p, p);
+        v.setOnClickListener(l);
+        return v;
     }
 
-    private TextView control(String s, View.OnClickListener l) {
-        TextView t = Ui.text(this, s, 22, Color.WHITE, false);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(Ui.glass(this, 14, 40));
-        t.setOnClickListener(l);
-        return t;
-    }
-
-    private LinearLayout.LayoutParams controlParams() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1);
-        lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
-        return lp;
-    }
-
-    // Four big one-tap jobs under the music card, two rows of two; the apps are in the Dock.
+    // Four big one-tap jobs, two rows of two, while parked; the apps are in the Dock.
     private View shortcuts() {
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout top = new LinearLayout(this), bottom = new LinearLayout(this);
-        grid.addView(top, new LinearLayout.LayoutParams(-1, 0, 1));
-        grid.addView(gap(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 6)));
-        grid.addView(bottom, new LinearLayout.LayoutParams(-1, 0, 1));
-        shortcut(top, "🏠 Home", v -> goHome());
-        top.getChildAt(0).setOnLongClickListener(v -> {
+        grid.addView(top, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, Ui.dp(this, 48));
+        under.topMargin = Ui.dp(this, 7);
+        grid.addView(bottom, under);
+        shortcut(top, "Home", R.drawable.ic_home_blue, v -> goHome()).setOnLongClickListener(v -> {
             askHome();
             return true;
         });
-        shortcut(top, "⛽ Petrol", v -> navigate(new Intent(Intent.ACTION_VIEW,
+        shortcut(top, "Petrol", R.drawable.ic_fuel, v -> navigate(new Intent(Intent.ACTION_VIEW,
                 Uri.parse("geo:0,0?q=" + Uri.encode("petrol pump"))).setPackage(MAPS)));
-        shortcut(bottom, "🧸 Kids", v -> kidsMode());
+        shortcut(bottom, "Kids", R.drawable.ic_kid, v -> kidsMode());
         // Car's ambient light kit: tap switches it on or off, long press puts it on music.
-        shortcut(bottom, LIGHT, v -> light((TextView) v, AmbientLight.TOGGLE));
-        bottom.getChildAt(1).setOnLongClickListener(v -> {
+        shortcut(bottom, LIGHT, R.drawable.ic_light, v -> light((TextView) v, AmbientLight.TOGGLE)).setOnLongClickListener(v -> {
             light((TextView) v, AmbientLight.MUSIC);
             return true;
         });
@@ -409,7 +350,7 @@ public class HomeActivity extends Activity {
         b.setEnabled(false);
         b.setText("…");
         AmbientLight.run(this, job, word -> {
-            b.setText("✨ " + word);
+            b.setText(word);
             main.postDelayed(() -> {
                 b.setText(LIGHT);
                 b.setEnabled(true);
@@ -531,42 +472,43 @@ public class HomeActivity extends Activity {
         return out;
     }
 
-    private void shortcut(LinearLayout row, String label, View.OnClickListener l) {
-        TextView t = Ui.text(this, label, 14, Color.WHITE, true);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(Ui.glass(this, 14, 40));
+    private TextView shortcut(LinearLayout row, String label, int icon, View.OnClickListener l) {
+        TextView t = Ui.text(this, label, 15, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(Ui.dp(this, 11), 0, Ui.dp(this, 4), 0);
+        t.setBackground(Ui.flat(this, 14, TILE));
+        Drawable d = getDrawable(icon);
+        int size = Ui.dp(this, 22);
+        d.setBounds(0, 0, size, size);
+        t.setCompoundDrawables(d, null, null, null);
+        t.setCompoundDrawablePadding(Ui.dp(this, 8));
         t.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
-        lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
+        if (row.getChildCount() > 0) lp.leftMargin = Ui.dp(this, 7);
         row.addView(t, lp);
+        return t;
     }
 
     private View mapsPanel() {
-        maps = new AppPanel(this, MAPS, "Maps", 0.8f);
+        boolean ours = Ui.installed(this, CARMAP);
+        maps = new AppPanel(this, ours ? CARMAP : MAPS, ours ? "Map" : "Maps", 0.8f, 0);
         return maps;
-    }
-
-    private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(this, 12);
-        c.setPadding(p, Ui.dp(this, 8), p, Ui.dp(this, 10));
-        c.setBackground(Ui.glass(this, 22, 30));
-        return c;
     }
 
     // Kids mode: YouTube live on the left (60%) instead of the clock column,
     // Maps on the right. Maps' nav voice ducks the video on its own.
     private void kidsMode() {
         if (video != null) return;
-        video = new AppPanel(this, YOUTUBE, "YouTube", 0.75f);
+        video = new AppPanel(this, YOUTUBE, "YouTube", 0.75f, 14);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 8);
+        column.setPadding(pad, pad, pad, pad);
         column.addView(video, new LinearLayout.LayoutParams(-1, 0, 1));
         // Its own bar under the video, so it never covers YouTube's buttons.
         TextView exit = Ui.text(this, "✕  Exit kids mode", 14, Color.WHITE, true);
         exit.setGravity(Gravity.CENTER);
-        exit.setBackground(Ui.glass(this, 14, 40));
+        exit.setBackground(Ui.flat(this, 14, TILE));
         exit.setOnClickListener(v -> exitKidsMode());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 38));
         lp.topMargin = Ui.dp(this, 8);
@@ -589,7 +531,10 @@ public class HomeActivity extends Activity {
 
     // A spoken route: show it in the Maps panel, not full screen.
     boolean navigate(Intent route) {
-        return maps != null && maps.open(route);
+        if (maps == null || !maps.open(route)) return false;
+        maps.pkg = MAPS; // so the panel keeps Google Maps running, not our map
+        main.removeCallbacks(ourMap);
+        return true;
     }
 
     // A spoken "play". Spotify's search intent only opens results. Its live
@@ -713,8 +658,8 @@ public class HomeActivity extends Activity {
         if (controller == null) {
             songTitle.setText("Nothing playing");
             songArtist.setText("Spotify");
-            songIcon.setImageDrawable(Ui.emojiIcon(this, "🎵"));
-            playPause.setText("▶\uFE0E");
+            songIcon.setImageDrawable(Ui.icon(this, MUSIC));
+            playPause.setImageResource(R.drawable.ic_play);
             return;
         }
         MediaMetadata m = controller.getMetadata();
@@ -725,9 +670,8 @@ public class HomeActivity extends Activity {
         android.graphics.Bitmap art = m == null ? null : m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (art != null) songIcon.setImageBitmap(art);
         else songIcon.setImageDrawable(Ui.icon(this, controller.getPackageName()));
-        showProgress();
         PlaybackState s = controller.getPlaybackState();
-        playPause.setText(s != null && s.getState() == PlaybackState.STATE_PLAYING ? "❚❚" : "▶\uFE0E");
+        playPause.setImageResource(s != null && s.getState() == PlaybackState.STATE_PLAYING ? R.drawable.ic_pause : R.drawable.ic_play);
         rememberPlaying(s);
     }
 
@@ -791,7 +735,7 @@ public class HomeActivity extends Activity {
         new Thread(() -> {
             String line = fetchWeather(this);
             main.post(() -> {
-                if (line != null) weather.setText(line);
+                if (line != null) drive.setWeather(line);
                 showNight();
             });
             // No network yet (just booted, or no signal): try again soon.
@@ -818,7 +762,6 @@ public class HomeActivity extends Activity {
                 JSONObject cur = new JSONObject(sc.next()).getJSONObject("current");
                 long temp = Math.round(cur.getDouble("temperature_2m"));
                 isDay = cur.getInt("is_day") == 1;
-                skyKind = Sky.of(cur.getInt("weather_code"));
                 String place = placeName(c, lat, lon);
                 return temp + "°  " + describe(cur.getInt("weather_code")) + (place == null ? "" : " · " + place);
             }
@@ -881,8 +824,6 @@ public class HomeActivity extends Activity {
         int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
         boolean night = isDay != null ? !isDay : hour >= 19 || hour < 6;
         nightShade.setVisibility(night ? View.VISIBLE : View.GONE);
-        wallpaper.setNight(night);
-        sky.set(skyKind, night);
     }
 
     private static String describe(int code) {
