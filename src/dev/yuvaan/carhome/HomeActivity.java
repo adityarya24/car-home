@@ -108,6 +108,7 @@ public class HomeActivity extends Activity {
         if (maps != null && maps.pkg.equals(MAPS) && Ui.installed(this, CARMAP)) maps.show(CARMAP, "Map");
     };
 
+    private FrameLayout root;
     private DriveView drive;
     private Speed speed;
     private View shortcuts;
@@ -172,6 +173,15 @@ public class HomeActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (intent.hasExtra("speed")) onSpeed(intent.getIntExtra("speed", 0), true);
+        String name = intent.getStringExtra("name");
+        if (name != null) Welcome.setName(this, name);
+        if (name != null || intent.hasExtra("welcome")) welcome(root);
+    }
+
+    private void welcome(FrameLayout over) {
+        Welcome w = new Welcome(this, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY));
+        over.addView(w, new FrameLayout.LayoutParams(-1, -1));
+        w.post(w::play);
     }
 
     // Driving hides the shortcuts and gives their room to the speed and road.
@@ -187,7 +197,7 @@ public class HomeActivity extends Activity {
     }
 
     private View build() {
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{Color.rgb(20, 24, 33), Color.rgb(12, 15, 21)}));
 
@@ -226,6 +236,7 @@ public class HomeActivity extends Activity {
         nightShade.setBackgroundColor(Color.argb(40, 0, 0, 0));
         nightShade.setVisibility(View.GONE);
         root.addView(nightShade, new FrameLayout.LayoutParams(-1, -1));
+        if (Welcome.due(this)) welcome(root);
         return root;
     }
 

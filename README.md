@@ -116,6 +116,19 @@ panel shows Google Maps all the time.
 
 The car is one drawing, `res/drawable/car.xml`. Swap it for yours.
 
+## Make the welcome yours
+
+Each time the box starts, the car's lights come on and it greets you.
+
+- Your name: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --es name Asha`
+- Your voice: record a greeting (mp3, m4a, ogg or wav) and push it to
+  `/sdcard/Android/data/dev.yuvaan.carhome/files/greeting/`. Start the file name
+  with `morning`, `afternoon`, `evening` or `night` to keep it for that time. With
+  several, it picks one at random; with none, it stays silent.
+- See it again: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --ez welcome true`
+
+Both stay on the box.
+
 ## Handy adb commands
 
 - Test voice without talking:
