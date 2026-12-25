@@ -71,7 +71,7 @@ final class Welcome extends View {
     }
 
     enum Part {
-        MORNING("Good morning"), AFTERNOON("Good afternoon"), EVENING("Good evening"), NIGHT("Drive safe");
+        MORNING("Good morning"), AFTERNOON("Good afternoon"), EVENING("Good evening"), NIGHT("Hello");
         final String hello;
         Part(String hello) { this.hello = hello; }
     }
