@@ -89,9 +89,14 @@ public class HomeActivity extends Activity {
     // On screen. Not hasWindowFocus(): the map in the panel usually has that.
     static volatile boolean showing;
 
+    // Our own map between routes, unless --es map google chose Google Maps always.
+    private boolean ownMap() {
+        return Ui.installed(this, CARMAP) && !"google".equals(getSharedPreferences("map", MODE_PRIVATE).getString("map", ""));
+    }
+
     // The dock's map button swaps the panel between our map and Google Maps.
     void openMaps() {
-        if (maps.pkg.equals(CARMAP) || !Ui.installed(this, CARMAP)) maps.show(MAPS, "Maps");
+        if (maps.pkg.equals(CARMAP) || !ownMap()) maps.show(MAPS, "Maps");
         else maps.show(CARMAP, "Map");
     }
 
@@ -106,7 +111,7 @@ public class HomeActivity extends Activity {
 
     private static final long AFTER_ROUTE_MS = 20 * 1000;
     private final Runnable ourMap = () -> {
-        if (maps != null && maps.pkg.equals(MAPS) && Ui.installed(this, CARMAP)) maps.show(CARMAP, "Map");
+        if (maps != null && maps.pkg.equals(MAPS) && ownMap()) maps.show(CARMAP, "Map");
     };
 
     private FrameLayout root;
@@ -181,6 +186,11 @@ public class HomeActivity extends Activity {
         if (intent.hasExtra("speed")) {
             previewUntil = android.os.SystemClock.uptimeMillis() + 15000;
             onSpeed(intent.getIntExtra("speed", 0), true);
+        }
+        String map = intent.getStringExtra("map");
+        if (map != null) {
+            getSharedPreferences("map", MODE_PRIVATE).edit().putString("map", map).apply();
+            if (maps.pkg.equals(ownMap() ? MAPS : CARMAP)) openMaps();
         }
         String name = intent.getStringExtra("name");
         if (name != null) Welcome.setName(this, name);
@@ -514,7 +524,7 @@ public class HomeActivity extends Activity {
     }
 
     private View mapsPanel() {
-        boolean ours = Ui.installed(this, CARMAP);
+        boolean ours = ownMap();
         maps = new AppPanel(this, ours ? CARMAP : MAPS, ours ? "Map" : "Maps", 0.8f, 0);
         return maps;
     }

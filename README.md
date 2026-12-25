@@ -144,6 +144,8 @@ All of it stays on the box.
 
 - Test voice without talking:
   `adb shell am start -n dev.yuvaan.carhome/.VoiceKey --es say "navigate to India Gate"`
+- Google Maps in the panel all the time: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --es map google`
+  (`--es map own` brings back the app's own map between routes)
 - Preview the driving screen: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --ei speed 48`
 
 ## Privacy
