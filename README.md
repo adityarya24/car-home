@@ -127,14 +127,12 @@ Each time the box starts, the car's lights come on and it greets you.
   several, it picks one at random; with none, it stays silent.
 - See it again: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --ez welcome true`
 
-Your own car can replace the drawn one: push a transparent PNG of it from
+Your own car can replace the drawn one on the home screen (the hello keeps
+the drawn one): push a transparent PNG of it from
 behind, about 1000 px wide, to
 `/sdcard/Android/data/dev.yuvaan.carhome/files/car/car.png` and restart Car
 Home. The car fills the middle 81% of the width and its tyres touch the floor
 at 78% of the height; the rest is room for its glow and reflection.
-
-For a hello with the front of your car, add `front-dark.png` (only its
-outline) and `front-lit.png` (headlights on), same size and layout, there.
 
 All of it stays on the box.
 

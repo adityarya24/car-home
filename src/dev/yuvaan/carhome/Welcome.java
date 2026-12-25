@@ -7,8 +7,6 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -36,17 +34,13 @@ import java.util.List;
 // the app: --es name on HomeActivity, and sound files in
 // Android/data/dev.yuvaan.carhome/files/greeting (see README).
 final class Welcome extends View {
-    // With pictures of the front of the car: its outline appears in the dark,
-    // the headlights warm up, then the words.
-    private static final float FRONT_SECONDS = 7.6f, PLAIN_SECONDS = 5.4f;
-    private static final long FRONT_VOICE_MS = 3900, PLAIN_VOICE_MS = 1700; // as the words appear
+    static final float SECONDS = 5.4f;
+    private static final long VOICE_MS = 1700; // as the words appear
     private static final String PREFS = "welcome", NAME = "name", BOOT = "boot";
     private static final String TAG = "CarHomeWelcome";
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable car;
-    private final CarPhoto photo, dark, lit;
-    final float seconds;
     private final Path lights = new Path(), road = new Path();
     private final String hello, name;
     private float at;
@@ -56,11 +50,6 @@ final class Welcome extends View {
     Welcome(Context c, int hour) {
         super(c);
         car = c.getDrawable(R.drawable.car).mutate();
-        CarPhoto off = CarPhoto.load(c, "front-dark.png"), on = CarPhoto.load(c, "front-lit.png");
-        dark = on == null ? null : off;
-        lit = off == null ? null : on;
-        photo = lit != null ? null : CarPhoto.load(c, "car.png");
-        seconds = lit != null ? FRONT_SECONDS : PLAIN_SECONDS;
         hello = part(hour).hello;
         name = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NAME, "");
         // The tail lights of res/drawable/car.xml.
@@ -98,7 +87,7 @@ final class Welcome extends View {
 
     void play() {
         began = SystemClock.uptimeMillis();
-        postDelayed(voice, lit != null ? FRONT_VOICE_MS : PLAIN_VOICE_MS);
+        postDelayed(voice, VOICE_MS);
         invalidate();
     }
 
@@ -182,78 +171,13 @@ final class Welcome extends View {
     @Override
     protected void onDraw(Canvas c) {
         if (began != 0) at = (SystemClock.uptimeMillis() - began) / 1000f;
-        float w = getWidth(), h = getHeight(), gone = over(seconds - 0.6f, seconds);
+        float w = getWidth(), h = getHeight(), gone = over(SECONDS - 0.6f, SECONDS);
         int layer = c.saveLayerAlpha(0, 0, w, h, Math.round(255 * (1 - gone)));
         c.drawColor(Color.rgb(5, 6, 9));
 
-        float carW = h * 0.62f * (1 + 0.06f * over(0, seconds)), mid = (w - Ui.dp(getContext(), Dock.WIDTH_DP)) / 2, bottom = h * 0.93f;
+        float carW = h * 0.62f * (1 + 0.06f * over(0, SECONDS)), carH = carW * 0.7f;
+        float mid = w / 2, bottom = h * 0.93f, left = mid - carW / 2, top = bottom - carH, u = carW / 200;
 
-        float on = Math.max(over(0.35f, 0.45f) - over(0.6f, 0.7f), over(0.9f, 1.05f));
-        if (photo != null) bottom -= h * 0.05f; // room for its reflection
-        if (lit != null) drawFront(c, mid, h);
-        else drawCar(c, mid, bottom, carW, on);
-
-        float said = lit != null ? over(3.7f, 4.7f) : over(2.0f, 2.7f), rise = (1 - said) * h * 0.03f;
-        text.setTextAlign(Paint.Align.CENTER);
-        text.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        text.setColor(Color.WHITE);
-        text.setAlpha(Math.round(255 * said));
-        text.setTextSize(h * 0.105f);
-        c.drawText(name.isEmpty() ? hello : hello + ", " + name, mid, h * 0.24f + rise, text);
-        c.restoreToCount(layer);
-
-        if (began == 0) return;
-        if (at < seconds) postInvalidateDelayed(16);
-        else leave();
-    }
-
-    private void drawFront(Canvas c, float mid, float h) {
-        float back = over(0, 5.5f), width = h * (0.92f - 0.22f * back);
-        float lampY = h * (0.55f + 0.065f * back), high = dark.height(width);
-        float bottom = lampY + high * (1 - CarPhoto.HEAD_Y);
-
-        // The outline is drawn outwards from the middle of the car.
-        float drawn = over(0.3f, 2.1f);
-        if (drawn <= 0) return;
-        float reach = width * (0.45f + 0.75f * drawn);
-        int seen = Color.argb(Math.round(255 * over(0.3f, 1.6f)), 0, 0, 0);
-        int layer = c.saveLayer(0, 0, getWidth(), h, null);
-        dark.draw(c, mid, bottom, width, 255);
-        paint.setShader(new RadialGradient(mid, bottom - high * 0.6f, reach, new int[]{seen, seen, 0},
-                new float[]{0, 0.35f + 0.4f * drawn, 1}, Shader.TileMode.CLAMP));
-        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-        c.drawRect(0, 0, getWidth(), h, paint);
-        paint.setXfermode(null);
-        paint.setShader(null);
-        c.restoreToCount(layer);
-
-        // The lamps glow first, then light up the car around them.
-        float warm = over(2.3f, 2.9f), on = over(2.5f, 3.3f);
-        if (warm <= 0) return;
-        lit.draw(c, mid, bottom, width, Math.round(255 * on));
-        float flare = warm * (1 - 0.45f * over(3.2f, 4.6f));
-        for (int side = -1; side <= 1; side += 2) {
-            float x = mid + side * width * CarPhoto.HEAD_X;
-            glow(c, x, lampY, width * 0.36f, 1, Math.round(150 * flare));
-            glow(c, x, lampY, width * 0.10f, 1, Math.round(235 * flare));
-            glow(c, x, lampY, width * 0.60f, 0.025f, Math.round(200 * flare));
-        }
-    }
-
-    private void glow(Canvas c, float x, float y, float r, float flat, int alpha) {
-        c.save();
-        c.translate(x, y);
-        c.scale(1, flat);
-        paint.setShader(new RadialGradient(0, 0, r, new int[]{Color.argb(alpha, 222, 236, 255),
-                Color.argb(alpha * 2 / 5, 205, 226, 255), Color.argb(alpha / 10, 190, 216, 255), Color.argb(0, 190, 216, 255)},
-                new float[]{0, 0.3f, 0.65f, 1}, Shader.TileMode.CLAMP));
-        c.drawCircle(0, 0, r, paint);
-        c.restore();
-        paint.setShader(null);
-    }
-
-    private void drawCar(Canvas c, float mid, float bottom, float carW, float on) {
-        float h = getHeight(), carH = photo == null ? carW * 0.7f : photo.height(carW), left = mid - carW / 2, top = bottom - carH, u = carW / 200;
         // The road ahead lights up from the car outwards. It starts behind the body.
         float beam = over(1.7f, 2.7f);
         if (beam > 0) {
@@ -271,25 +195,23 @@ final class Welcome extends View {
         }
 
         int body = Math.round(255 * over(1.0f, 1.9f));
-        if (body > 0 && photo != null) photo.draw(c, mid, bottom, carW, body);
-        else if (body > 0) {
+        if (body > 0) {
             car.setAlpha(body);
             car.setBounds(Math.round(left), Math.round(top), Math.round(left + carW), Math.round(bottom));
             car.draw(c);
         }
 
         // Tail lights: one blink, as when unlocking, then on.
+        float on = Math.max(over(0.35f, 0.45f) - over(0.6f, 0.7f), over(0.9f, 1.05f));
         if (on > 0) {
             float glow = on * (1 - 0.55f * over(1.6f, 2.4f));
             for (int side = -1; side <= 1; side += 2) {
-                float x = mid + side * (photo == null ? 63 * u : carW * CarPhoto.LAMP_X);
-                float y = top + (photo == null ? 76 * u : carH * CarPhoto.LAMP_Y), r = 62 * u;
+                float x = mid + side * 63 * u, y = top + 76 * u, r = 62 * u;
                 paint.setShader(new RadialGradient(x, y, r, Color.argb(Math.round(170 * glow), 255, 40, 60),
                         Color.argb(0, 255, 40, 60), Shader.TileMode.CLAMP));
                 c.drawCircle(x, y, r, paint);
             }
             paint.setShader(null);
-            if (photo != null) return; // its lamps are lit in the picture
             paint.setColor(Color.argb(Math.round(255 * on), 255, 52, 72));
             c.save();
             c.translate(left, top);
@@ -297,5 +219,18 @@ final class Welcome extends View {
             c.drawPath(lights, paint);
             c.restore();
         }
+
+        float said = over(2.0f, 2.7f), rise = (1 - said) * h * 0.03f;
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        text.setColor(Color.WHITE);
+        text.setAlpha(Math.round(255 * said));
+        text.setTextSize(h * 0.105f);
+        c.drawText(name.isEmpty() ? hello : hello + ", " + name, mid, h * 0.24f + rise, text);
+        c.restoreToCount(layer);
+
+        if (began == 0) return;
+        if (at < SECONDS) postInvalidateDelayed(16);
+        else leave();
     }
 }
