@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
@@ -19,8 +20,10 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.MotionEvent;
-import android.view.View;
+import android.view.Surface;
+import android.view.TextureView;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -30,12 +33,18 @@ import java.util.List;
 // Once per start of the box: the car's lights come on in the dark, the road
 // lights up, and it says hello. A touch skips it.
 //
+// If there is a film at files/welcome/film.mp4 it plays instead of the drawing,
+// with the same words and voice over it. Without one, or if it won't play, the
+// drawing does the job.
+//
 // The name and the voice are the owner's own, so they live on the box, not in
 // the app: --es name on HomeActivity, and sound files in
 // Android/data/dev.yuvaan.carhome/files/greeting (see README).
-final class Welcome extends View {
-    static final float SECONDS = 5.4f;
-    private static final long VOICE_MS = 1700; // as the words appear
+final class Welcome extends FrameLayout {
+    private static final float DRAWN = 5.4f;
+    // The film: words from here to there, then home shows through it.
+    private static final float WORDS_IN = 2.9f, WORDS_OUT = 4.7f;
+    private static final long FILM_WAIT_MS = 4000; // the box is busy just after a start
     private static final String PREFS = "welcome", NAME = "name", BOOT = "boot";
     private static final String TAG = "CarHomeWelcome";
 
@@ -45,10 +54,13 @@ final class Welcome extends View {
     private final String hello, name;
     private float at;
     private long began;
-    private MediaPlayer player;
+    private MediaPlayer player, film;
+    private float seconds = DRAWN, wordsAt = 2.0f;
+    private boolean left;
 
     Welcome(Context c, int hour) {
         super(c);
+        setWillNotDraw(false);
         car = c.getDrawable(R.drawable.car).mutate();
         hello = part(hour).hello;
         name = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NAME, "");
@@ -86,9 +98,89 @@ final class Welcome extends View {
     private final Runnable voice = this::speak;
 
     void play() {
+        if (left) return;
+        CarTap.fadeDock(0);
+        File f = new File(getContext().getExternalFilesDir("welcome"), "film.mp4");
+        if (f.isFile()) roll(f);
+        else begin();
+    }
+
+    private final Runnable draw = this::drawInstead;
+
+    private void begin() {
+        if (left || began != 0) return;
+        removeCallbacks(draw);
         began = SystemClock.uptimeMillis();
-        postDelayed(voice, VOICE_MS);
+        postDelayed(voice, (long) (wordsAt * 1000) - 300); // as the words appear
         invalidate();
+    }
+
+    private void drawInstead() {
+        if (began != 0) return;
+        Log.w(TAG, "No film, drawing instead");
+        stopFilm();
+        removeAllViews();
+        seconds = DRAWN;
+        wordsAt = 2.0f;
+        begin();
+    }
+
+    private void roll(File f) {
+        seconds = 60; // until its length is known
+        wordsAt = WORDS_IN;
+        TextureView screen = new TextureView(getContext());
+        addView(screen, new LayoutParams(-1, -1));
+        postDelayed(draw, FILM_WAIT_MS);
+        screen.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) {
+                if (left || film != null || began != 0) return;
+                MediaPlayer p = new MediaPlayer();
+                film = p;
+                try {
+                    p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build());
+                    p.setSurface(new Surface(t));
+                    p.setDataSource(f.getPath());
+                    p.setOnPreparedListener(x -> {
+                        if (film != x) return;
+                        seconds = x.getDuration() / 1000f;
+                        x.start();
+                    });
+                    p.setOnInfoListener((x, what, extra) -> {
+                        if (film == x && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) begin();
+                        return false;
+                    });
+                    p.setOnErrorListener((x, what, extra) -> {
+                        Log.w(TAG, "Film error " + what + " " + extra);
+                        if (film == x) {
+                            if (began == 0) drawInstead();
+                            else leave();
+                        }
+                        return true;
+                    });
+                    p.prepareAsync();
+                } catch (Exception e) {
+                    Log.w(TAG, "Can't play " + f, e);
+                    drawInstead();
+                }
+            }
+
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) { }
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture t) { }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture t) {
+                stopFilm();
+                return true;
+            }
+        });
+    }
+
+    private void stopFilm() {
+        MediaPlayer p = film;
+        film = null;
+        if (p != null) p.release();
     }
 
     // Any file whose name starts with morning, afternoon, evening or night is
@@ -146,20 +238,21 @@ final class Welcome extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            removeCallbacks(voice);
             if (player != null) try { player.setVolume(0, 0); } catch (IllegalStateException ignored) { }
             leave();
         }
         return true;
     }
 
-    private void leave() {
+    void leave() {
+        if (left) return;
+        left = true;
+        removeCallbacks(voice);
+        removeCallbacks(draw);
+        stopFilm();
+        CarTap.fadeDock(1);
         ViewGroup v = (ViewGroup) getParent();
         if (v != null) v.post(() -> v.removeView(this));
-    }
-
-    void frame(float seconds) {
-        at = seconds;
     }
 
     // 0 before `from`, 1 after `to`, eased between.
@@ -168,14 +261,45 @@ final class Welcome extends View {
         return x * x * (3 - 2 * x);
     }
 
+    // The film is a child, so the words go on after the children.
+    @Override
+    protected void dispatchDraw(Canvas c) {
+        super.dispatchDraw(c);
+        if (getChildCount() == 0) return;
+        if (began != 0) at = (SystemClock.uptimeMillis() - began) / 1000f;
+        else c.drawColor(Color.BLACK);
+        float h = getHeight();
+        words(c, getWidth() / 2f, h, over(wordsAt, wordsAt + 0.7f) * (1 - over(WORDS_OUT, WORDS_OUT + 0.5f)), h * 0.24f);
+        next();
+    }
+
+    private void next() {
+        if (began == 0) return;
+        float gone = over(seconds - 0.6f, seconds);
+        if (getChildCount() > 0) setAlpha(1 - gone);
+        if (gone > 0) CarTap.fadeDock(gone);
+        if (at < seconds) postInvalidateDelayed(16);
+        else leave();
+    }
+
+    private void words(Canvas c, float mid, float h, float said, float y) {
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        text.setColor(Color.WHITE);
+        text.setAlpha(Math.round(255 * said));
+        text.setTextSize(h * 0.105f);
+        c.drawText(name.isEmpty() ? hello : hello + ", " + name, mid, y + (1 - said) * h * 0.03f, text);
+    }
+
     @Override
     protected void onDraw(Canvas c) {
+        if (getChildCount() > 0) return;
         if (began != 0) at = (SystemClock.uptimeMillis() - began) / 1000f;
-        float w = getWidth(), h = getHeight(), gone = over(SECONDS - 0.6f, SECONDS);
+        float w = getWidth(), h = getHeight(), gone = over(seconds - 0.6f, seconds);
         int layer = c.saveLayerAlpha(0, 0, w, h, Math.round(255 * (1 - gone)));
         c.drawColor(Color.rgb(5, 6, 9));
 
-        float carW = h * 0.62f * (1 + 0.06f * over(0, SECONDS)), carH = carW * 0.7f;
+        float carW = h * 0.62f * (1 + 0.06f * over(0, seconds)), carH = carW * 0.7f;
         float mid = w / 2, bottom = h * 0.93f, left = mid - carW / 2, top = bottom - carH, u = carW / 200;
 
         // The road ahead lights up from the car outwards. It starts behind the body.
@@ -220,17 +344,8 @@ final class Welcome extends View {
             c.restore();
         }
 
-        float said = over(2.0f, 2.7f), rise = (1 - said) * h * 0.03f;
-        text.setTextAlign(Paint.Align.CENTER);
-        text.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        text.setColor(Color.WHITE);
-        text.setAlpha(Math.round(255 * said));
-        text.setTextSize(h * 0.105f);
-        c.drawText(name.isEmpty() ? hello : hello + ", " + name, mid, h * 0.24f + rise, text);
+        words(c, mid, h, over(2.0f, 2.7f), h * 0.24f);
         c.restoreToCount(layer);
-
-        if (began == 0) return;
-        if (at < SECONDS) postInvalidateDelayed(16);
-        else leave();
+        next();
     }
 }

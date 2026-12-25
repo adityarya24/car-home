@@ -151,6 +151,7 @@ public class HomeActivity extends Activity {
     protected void onPause() {
         super.onPause();
         showing = false;
+        if (hello != null) hello.leave(); // it must not keep the dock hidden
         CarTap.showOverApps(true);
         main.removeCallbacks(tick);
         try {
@@ -186,10 +187,13 @@ public class HomeActivity extends Activity {
         if (name != null || intent.hasExtra("welcome")) welcome(root);
     }
 
+    private Welcome hello;
+
     private void welcome(FrameLayout over) {
-        Welcome w = new Welcome(this, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY));
-        over.addView(w, new FrameLayout.LayoutParams(-1, -1));
-        w.post(w::play);
+        if (hello != null) hello.leave();
+        hello = new Welcome(this, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY));
+        over.addView(hello, new FrameLayout.LayoutParams(-1, -1));
+        hello.post(hello::play);
     }
 
     private long previewUntil; // --ei speed 48 holds the driving look for 15 s

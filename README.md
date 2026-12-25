@@ -125,6 +125,10 @@ Each time the box starts, the car's lights come on and it greets you.
   `/sdcard/Android/data/dev.yuvaan.carhome/files/greeting/`. Start the file name
   with `morning`, `afternoon`, `evening` or `night` to keep it for that time. With
   several, it picks one at random; with none, it stays silent.
+- Your film: push an mp4 (800x480, about 6 seconds, H.264) to
+  `/sdcard/Android/data/dev.yuvaan.carhome/files/welcome/film.mp4` and it plays
+  over the whole screen instead of the drawing. Your name shows from second 3 to
+  5, and the last 0.6 seconds fade into the home screen.
 - See it again: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --ez welcome true`
 
 Your own car can replace the drawn one on the home screen (the hello keeps

@@ -157,6 +157,25 @@ public class CarTap extends AccessibilityService {
         if (t.dock != null) t.dock.setOverApps(show);
     }
 
+    // 0 while the welcome fills the screen, back to 1 as home shows through.
+    private static volatile float dockAlpha = 1;
+
+    static void fadeDock(float alpha) {
+        dockAlpha = alpha;
+        CarTap t = current;
+        if (t != null) t.applyDockAlpha();
+    }
+
+    private void applyDockAlpha() {
+        if (dock == null) return;
+        // Gone at 0, so that a touch there reaches the welcome.
+        dock.setVisibility(dockAlpha == 0 ? View.GONE : View.VISIBLE);
+        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) dock.getLayoutParams();
+        if (lp.alpha == dockAlpha) return;
+        lp.alpha = dockAlpha;
+        getSystemService(WindowManager.class).updateViewLayout(dock, lp);
+    }
+
     private static boolean homeInFront() {
         return HomeActivity.live != null && HomeActivity.showing;
     }
@@ -174,7 +193,7 @@ public class CarTap extends AccessibilityService {
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.OPAQUE);
+                PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.RIGHT | Gravity.TOP;
         try {
             getSystemService(WindowManager.class).addView(d, lp);
@@ -183,6 +202,7 @@ public class CarTap extends AccessibilityService {
             return;
         }
         dock = d;
+        applyDockAlpha();
     }
 
     @Override
