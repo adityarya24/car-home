@@ -16,6 +16,8 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
@@ -53,7 +55,7 @@ final class Welcome extends FrameLayout {
     private final Path lights = new Path(), road = new Path();
     private final String hello, name;
     private float at;
-    private long began;
+    private long began, speakAt;
     private MediaPlayer player, film;
     private float seconds = DRAWN, wordsAt = 2.0f;
     private boolean left;
@@ -95,8 +97,6 @@ final class Welcome extends FrameLayout {
         return Part.NIGHT;
     }
 
-    private final Runnable voice = this::speak;
-
     void play() {
         if (left) return;
         CarTap.fadeDock(0);
@@ -111,7 +111,8 @@ final class Welcome extends FrameLayout {
         if (left || began != 0) return;
         removeCallbacks(draw);
         began = SystemClock.uptimeMillis();
-        postDelayed(voice, (long) (wordsAt * 1000) - 300); // as the words appear
+        speakAt = began + (long) (wordsAt * 1000) - 300; // as the words appear
+        speak();
         invalidate();
     }
 
@@ -202,6 +203,8 @@ final class Welcome extends FrameLayout {
         return timed.isEmpty() ? any : timed;
     }
 
+    // Loaded right away and held until its moment: just after a start the box can
+    // take a second to open a file.
     private void speak() {
         File dir = getContext().getExternalFilesDir("greeting");
         List<File> files = choices(dir == null ? null : dir.listFiles(), part(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)));
@@ -218,8 +221,16 @@ final class Welcome extends FrameLayout {
             p.setAudioAttributes(how);
             p.setDataSource(f.getPath());
             p.setOnPreparedListener(x -> {
-                am.requestAudioFocus(focus);
-                x.start();
+                // Not the view's own queue: that stops once the view is gone.
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (left) {
+                        x.release();
+                        player = null;
+                        return;
+                    }
+                    am.requestAudioFocus(focus);
+                    x.start();
+                }, Math.max(0, speakAt - SystemClock.uptimeMillis()));
             });
             p.setOnCompletionListener(x -> {
                 x.release();
@@ -247,7 +258,6 @@ final class Welcome extends FrameLayout {
     void leave() {
         if (left) return;
         left = true;
-        removeCallbacks(voice);
         removeCallbacks(draw);
         stopFilm();
         CarTap.fadeDock(1);
