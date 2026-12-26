@@ -80,6 +80,10 @@ public class AppsActivity extends Activity {
             });
             add(tile);
         }
+        add(Ui.appTile(this, "AI key", Ui.emojiIcon(this, "✨"), v -> {
+            startActivity(new Intent(this, KeyEntry.class));
+            finish();
+        }, ICON_DP, TEXT_SP));
         if (hiddenCount > 0) {
             add(Ui.appTile(this, showHidden ? "Done" : "Hidden (" + hiddenCount + ")",
                     getDrawable(showHidden ? android.R.drawable.ic_menu_close_clear_cancel : android.R.drawable.ic_menu_view),

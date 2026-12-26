@@ -42,17 +42,21 @@ public class VoiceKey extends Activity {
         super.onCreate(saved);
         if (saved != null) return;
         // Test without talking: am start -n dev.yuvaan.carhome/.VoiceKey --es say "navigate to India Gate"
+        // Add --es brain ws://127.0.0.1:8899 to ask a test server instead of Gemini.
         String say = getIntent().getStringExtra("say");
+        brainServer = getIntent().getStringExtra("brain");
+        // Any app may start us, so only a server on the box itself (adb reverse).
+        if (brainServer != null && !brainServer.matches("ws://127\\.0\\.0\\.1:\\d+")) brainServer = null;
         if (say != null) {
-            run(say);
-            finish();
+            current = this;
+            if (!run(say, null)) finish();
             return;
         }
         if (busy()) {
             finish();
             return;
         }
-        mine = true;
+        current = this;
         openedAt = android.os.SystemClock.uptimeMillis();
         String wav = getIntent().getStringExtra("wav");
         if (Ears.ready()) {
@@ -66,13 +70,16 @@ public class VoiceKey extends Activity {
     private Ears ears;
     private TextView pill;
     private AudioFocusRequest focus;
-    private boolean mine;
+    private Brain brain;
+    private String brainServer;
+    private static VoiceKey current; // the newest one; an older one must not undo its work
 
-    // Our own ears first, with the music held meanwhile.
-    private void listen(File test) {
-        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).build();
-        getSystemService(AudioManager.class).requestAudioFocus(focus);
-        pill = Ui.text(this, "●  Listening…", 20, Color.WHITE, true);
+    private void show(String line) {
+        if (pill != null) {
+            pill.setText(line);
+            return;
+        }
+        pill = Ui.text(this, line, 20, Color.WHITE, true);
         pill.setBackground(Ui.flat(this, 26, Color.rgb(20, 24, 36)));
         pill.setPadding(Ui.dp(this, 26), Ui.dp(this, 12), Ui.dp(this, 26), Ui.dp(this, 12));
         FrameLayout over = new FrameLayout(this);
@@ -83,6 +90,18 @@ public class VoiceKey extends Activity {
         setContentView(over);
         getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
         getWindow().getInsetsController().setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    private void holdMusic() {
+        if (focus != null) return;
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).build();
+        getSystemService(AudioManager.class).requestAudioFocus(focus);
+    }
+
+    // Our own ears first, with the music held meanwhile.
+    private void listen(File test) {
+        holdMusic();
+        show("●  Listening…");
         ears = new Ears(this, test, new Ears.Heard() {
             @Override
             public void command(VoiceCommand c) {
@@ -91,15 +110,14 @@ public class VoiceKey extends Activity {
             }
 
             @Override
-            public void words(String spoken) {
-                run(spoken);
-                finish();
+            public void words(String spoken, short[] pcm) {
+                if (!run(spoken, pcm)) finish();
             }
 
             @Override
             public void online() {
                 openedAt = android.os.SystemClock.uptimeMillis();
-                pill.setText("●  Working on it…");
+                show("●  Working on it…");
             }
 
             @Override
@@ -117,8 +135,46 @@ public class VoiceKey extends Activity {
         ears.start();
     }
 
-    // Stop listening and let the music go on.
+    // What no command matched, for the AI. The music stays held until it is done.
+    private void think(String spoken, short[] pcm) {
+        openedAt = android.os.SystemClock.uptimeMillis();
+        if (ears != null) ears.stop();
+        ears = null;
+        holdMusic();
+        show("●  Thinking…");
+        brain = new Brain(this, brainServer, new Brain.Said() {
+            @Override
+            public void speaking() {
+                openedAt = 0; // the button may now cut in with the next question
+                show("●  Tap to stop");
+            }
+
+            @Override
+            public void command(VoiceCommand c) {
+                hush();
+                act(c, "");
+                finish();
+            }
+
+            @Override
+            public void done() {
+                finish();
+            }
+
+            @Override
+            public void failed(String why) {
+                Toast.makeText(VoiceKey.this, why, Toast.LENGTH_LONG).show();
+                finish();
+            }
+        });
+        HomeActivity home = HomeActivity.live;
+        brain.ask(pcm, spoken, home == null ? "" : home.about());
+    }
+
+    // Stop listening and talking, and let the music go on.
     private void hush() {
+        if (brain != null) brain.stop();
+        brain = null;
         if (ears != null) ears.stop();
         ears = null;
         if (focus != null) getSystemService(AudioManager.class).abandonAudioFocusRequest(focus);
@@ -128,14 +184,15 @@ public class VoiceKey extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        if (ears != null) finish(); // something else came on screen
+        if (ears != null || brain != null) finish(); // something else came on screen
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
         hush();
-        if (!mine) return;
+        if (current != this) return;
+        current = null;
         openedAt = 0;
         if (!HomeActivity.showing) CarTap.showOverApps(true); // see HomeActivity.onPause
     }
@@ -159,14 +216,22 @@ public class VoiceKey extends Activity {
         super.onActivityResult(request, result, data);
         ArrayList<String> heard = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         openedAt = 0;
-        if (result == RESULT_OK && heard != null && !heard.isEmpty()) run(heard.get(0));
+        if (result == RESULT_OK && heard != null && !heard.isEmpty()) {
+            if (run(heard.get(0), null)) return;
+        }
         finish();
     }
 
-    private void run(String spoken) {
+    // true: the AI is on it, so stay.
+    private boolean run(String spoken, short[] pcm) {
         VoiceCommand c = VoiceCommand.parse(spoken);
         Log.i(TAG, "Heard \"" + spoken + "\" -> " + c);
+        if (c.kind == VoiceCommand.Kind.SEARCH && (brainServer != null || Brain.hasKey(this))) {
+            think(spoken, pcm);
+            return true;
+        }
         act(c, spoken);
+        return false;
     }
 
     private void act(VoiceCommand c, String spoken) {

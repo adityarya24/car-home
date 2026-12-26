@@ -36,7 +36,7 @@ import java.util.Arrays;
 final class Ears {
     interface Heard {
         void command(VoiceCommand c);   // one of the box's own commands
-        void words(String spoken);      // Google's text for anything else
+        void words(String spoken, short[] pcm); // Google's text for anything else, and its sound
         void failed(String why);        // a line for the driver, or null: ask with Google's dialog
         void online();                  // not one of ours, Google is listening now
     }
@@ -57,6 +57,7 @@ final class Ears {
     private volatile OutputStream google;
     private SpeechRecognizer recognizer;
     private ParcelFileDescriptor sound;
+    private volatile short[] question;
 
     Ears(Context c, File test, Heard heard) {
         this.c = c;
@@ -184,6 +185,7 @@ final class Ears {
                 if (stopped) letGo();
                 else ask();
             });
+            question = Arrays.copyOf(all, n);
             write(out, all, n);
             // A little more, in case the driver only paused. Then close: an open
             // pipe keeps Google waiting for seconds after the last word.
@@ -232,7 +234,7 @@ final class Ears {
                 String t = first(b);
                 if (t.isEmpty()) t = (settled + " " + latest).trim();
                 if (t.isEmpty()) heard.failed("Didn't catch that, try again");
-                else heard.words(t);
+                else heard.words(t, question);
             }
 
             @Override

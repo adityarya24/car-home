@@ -178,6 +178,27 @@ button opens Google's own dialog, as before.
 Test it with a recording (16 kHz mono wav, plain 44-byte header) in `files/`:
 `adb shell am start -n dev.yuvaan.carhome/.VoiceKey --es wav test.wav`
 
+## Ask it anything (AI)
+
+With a Gemini API key the voice button also answers questions ("aaj mausam kaisa
+hai") out loud, and understands loose requests ("mood kharab hai, kuch achha laga
+do") by picking one of the box's own commands. Without a key, such a sentence
+opens a web search as before.
+
+1. Make a key at [aistudio.google.com](https://aistudio.google.com/apikey). In a
+   project without billing it is on Google's free tier, which has a daily limit
+   and lets Google use what you say to improve its products.
+2. On the box: all apps, then **AI key**. Type it, or show the box on a laptop
+   with `scrcpy`, copy the key there and press Ctrl+V. It is checked and kept in
+   the app's private files, out of backups and logs.
+
+Tap the screen to stop an answer, or press the voice button to ask the next
+thing; for three minutes it remembers what you were talking about.
+
+Test without a key against your own server: add
+`--es brain ws://127.0.0.1:8899` to the `say` or `wav` test, after
+`adb reverse tcp:8899 tcp:8899`.
+
 ## Handy adb commands
 
 - Fuel and papers (each is optional):
@@ -192,4 +213,6 @@ Test it with a recording (16 kHz mono wav, plain 44-byte header) in `files/`:
 
 No accounts, no analytics. Weather comes from open-meteo.com, the place name
 from OpenStreetMap and the map from openfreemap.org, using the box's last location. Your home address stays on
-the box.
+the box. With an AI key, a question goes to Google's Gemini: its sound, the time,
+the car's area (to about 10 km), the last song and the km left in the tank. Commands and
+songs do not.

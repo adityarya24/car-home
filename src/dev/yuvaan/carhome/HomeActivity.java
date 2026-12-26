@@ -202,6 +202,7 @@ public class HomeActivity extends Activity {
         }
         String name = intent.getStringExtra("name");
         if (name != null) Welcome.setName(this, name);
+        if (intent.hasExtra("ai")) startActivity(new Intent(this, KeyEntry.class));
         if (name != null || intent.hasExtra("welcome")) welcome(root, false);
         if (intent.hasExtra("fuel")) log.setFuel(intent.getStringExtra("fuel"));
         if (intent.hasExtra("tank")) log.setTank(intent.getIntExtra("tank", 45));
@@ -840,6 +841,25 @@ public class HomeActivity extends Activity {
             // No network yet (just booted, or no signal): try again soon.
             main.postDelayed(this::startWeather, line == null ? 60 * 1000 : 30 * 60 * 1000);
         }).start();
+    }
+
+    // What the AI may know: the time, the area to about 10 km, the song, the fuel.
+    String about() {
+        StringBuilder b = new StringBuilder("Now: ").append(new java.text.SimpleDateFormat(
+                "EEEE d MMMM yyyy, HH:mm", java.util.Locale.ENGLISH).format(new java.util.Date())).append('.');
+        SharedPreferences p = getSharedPreferences(PLACES, MODE_PRIVATE);
+        if (p.contains(LAST_LAT)) {
+            b.append(String.format(java.util.Locale.ROOT, " The car is near latitude %.1f, longitude %.1f; call the place by its city.",
+                    Double.parseDouble(p.getString(LAST_LAT, "0")), Double.parseDouble(p.getString(LAST_LON, "0"))));
+        }
+        MediaMetadata m = controller == null ? null : controller.getMetadata();
+        String title = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_TITLE);
+        if (title != null && !title.isEmpty()) {
+            b.append(" Last or current song: ").append(title).append(" by ").append(m.getString(MediaMetadata.METADATA_KEY_ARTIST)).append('.');
+        }
+        int km = log.range();
+        if (km >= 0) b.append(" Fuel left for about ").append(km).append(" km.");
+        return b.toString();
     }
 
     private static String fetchWeather(Context c) {
