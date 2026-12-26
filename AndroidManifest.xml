@@ -32,7 +32,7 @@
         </activity>
         <!-- The only launcher entry, so the steering voice button lands here. -->
         <activity android:name=".VoiceKey" android:exported="true" android:label="Car Home"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
             android:excludeFromRecents="true" android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

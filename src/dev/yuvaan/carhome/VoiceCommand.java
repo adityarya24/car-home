@@ -1,13 +1,17 @@
 package dev.yuvaan.carhome;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // What a spoken line asks for. English and Hinglish: "navigate to India Gate",
 // "India Gate le chalo", "play Arijit Singh", "Arijit ke gaane bajao", "next".
 final class VoiceCommand {
-    enum Kind { OPEN, NAVIGATE, PLAY_MUSIC, PLAY_VIDEO, NEXT, PREVIOUS, PAUSE, RESUME, FUEL, SEARCH }
+    enum Kind { OPEN, NAVIGATE, PLAY_MUSIC, PLAY_VIDEO, NEXT, PREVIOUS, PAUSE, RESUME, FUEL, SEARCH,
+        HOME, PUMP, KIDS, KIDS_OFF, MAP, LIGHT_ON, LIGHT_OFF, LOUDER, SOFTER }
 
     final Kind kind;
     final String query;
@@ -15,6 +19,40 @@ final class VoiceCommand {
     private VoiceCommand(Kind kind, String query) {
         this.kind = kind;
         this.query = query;
+    }
+
+    // What the box understands by itself, word for word (see Ears).
+    private static final Map<String, Kind> OFFLINE = new LinkedHashMap<>();
+
+    private static void offline(Kind k, String... phrases) {
+        for (String p : phrases) OFFLINE.put(p, k);
+    }
+
+    static {
+        offline(Kind.RESUME, "गाना बजाओ", "गाना चलाओ", "गाना लगाओ", "गाने बजाओ");
+        offline(Kind.NEXT, "अगला गाना", "अगला गाना लगाओ", "अगला गाना बजाओ", "गाना बदलो");
+        offline(Kind.PREVIOUS, "पिछला गाना", "पिछला गाना लगाओ");
+        offline(Kind.PAUSE, "गाना बंद करो", "गाना रोको");
+        offline(Kind.HOME, "घर चलो", "घर ले चलो");
+        offline(Kind.PUMP, "पेट्रोल पंप दिखाओ", "पेट्रोल पंप चलो", "पेट्रोल पंप ले चलो", "डीजल पंप दिखाओ");
+        // "मोड चालू करो": in noise the first word gets lost, and no other mode exists.
+        offline(Kind.KIDS, "किड्स मोड चालू करो", "किड्स मोड लगाओ", "बच्चों वाला मोड लगाओ", "मोड चालू करो");
+        offline(Kind.KIDS_OFF, "किड्स मोड बंद करो", "मोड बंद करो");
+        offline(Kind.MAP, "मैप खोलो", "नक्शा खोलो");
+        offline(Kind.LIGHT_ON, "लाइट जलाओ", "लाइट चालू करो");
+        offline(Kind.LIGHT_OFF, "लाइट बंद करो", "लाइट बुझाओ");
+        offline(Kind.LOUDER, "आवाज़ बढ़ाओ", "आवाज़ तेज़ करो");
+        offline(Kind.SOFTER, "आवाज़ कम करो", "आवाज़ धीमी करो");
+    }
+
+    static Collection<String> offlinePhrases() {
+        return OFFLINE.keySet();
+    }
+
+    // null when it isn't exactly one of the phrases above.
+    static VoiceCommand offline(String heard) {
+        Kind k = OFFLINE.get(heard);
+        return k == null ? null : new VoiceCommand(k, null);
     }
 
     private static final Pattern NAV_EN = Pattern.compile(
@@ -46,6 +84,22 @@ final class VoiceCommand {
                 return new VoiceCommand(Kind.PAUSE, null);
             case "resume": case "play": case "continue": case "play music": case "gaana chalao": case "gana chalao":
                 return new VoiceCommand(Kind.RESUME, null);
+            case "ghar chalo": case "ghar le chalo": case "take me home": case "go home": case "navigate home": case "navigate to home":
+                return new VoiceCommand(Kind.HOME, null);
+            case "petrol pump": case "petrol pump dikhao": case "petrol pump chalo": case "petrol pump le chalo": case "nearest petrol pump":
+                return new VoiceCommand(Kind.PUMP, null);
+            case "kids mode": case "kids mode on": case "kids mode chalu karo": case "kids mode lagao":
+                return new VoiceCommand(Kind.KIDS, null);
+            case "exit kids mode": case "kids mode off": case "kids mode band karo":
+                return new VoiceCommand(Kind.KIDS_OFF, null);
+            case "light jalao": case "light chalu karo": case "lights on": case "light on":
+                return new VoiceCommand(Kind.LIGHT_ON, null);
+            case "light band karo": case "light bujhao": case "lights off": case "light off":
+                return new VoiceCommand(Kind.LIGHT_OFF, null);
+            case "awaaz badhao": case "awaz badhao": case "aawaz badhao": case "volume up": case "volume badhao":
+                return new VoiceCommand(Kind.LOUDER, null);
+            case "awaaz kam karo": case "awaz kam karo": case "aawaz kam karo": case "volume down": case "volume kam karo":
+                return new VoiceCommand(Kind.SOFTER, null);
         }
 
         // "2000 ka petrol dala", "1,500 rupees diesel full tank": query is the amount.
@@ -55,6 +109,7 @@ final class VoiceCommand {
         Matcher o = OPEN.matcher(s);
         if (o.matches()) return new VoiceCommand(Kind.OPEN, (o.group(1) != null ? o.group(1) : o.group(2)).trim());
 
+        s = s.replaceAll("\\b(youtube|you tube|spotify|music) pay\\b", "$1 pe"); // how Google hears "pe"
         // "youtube pe peppa pig lagao", "peppa pig youtube pe chalao", "cartoon dikhao"
         boolean youtube = s.matches(".*\\byou ?tube\\b.*") && !s.matches(".*\\b(?:you ?tube|yt) music\\b.*");
         String bare = s.replaceAll("\\b(?:on|in|par|pe|me) you ?tube\\b|\\byou ?tube (?:on|par|pe|me)\\b|\\byou ?tube\\b", " ")

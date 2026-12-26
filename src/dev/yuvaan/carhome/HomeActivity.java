@@ -140,6 +140,7 @@ public class HomeActivity extends Activity {
         sessions = getSystemService(MediaSessionManager.class);
         main.postDelayed(this::resumeAfterBoot, 10 * 1000);
         main.postDelayed(() -> CarTap.keepEnabled(this), 30 * 1000);
+        main.postDelayed(() -> Ears.warm(this), 15 * 1000); // after the welcome and the first map
     }
 
     @Override
@@ -161,7 +162,10 @@ public class HomeActivity extends Activity {
         super.onPause();
         showing = false;
         if (hello != null) hello.leave(); // it must not keep the dock hidden
-        CarTap.showOverApps(true);
+        // Not while the voice button listens: that is see-through, home stays in view.
+        main.postDelayed(() -> {
+            if (!showing && !VoiceKey.busy()) CarTap.showOverApps(true);
+        }, 300);
         main.removeCallbacks(tick);
         try {
             sessions.removeOnActiveSessionsChangedListener(sessionsChanged);
@@ -212,7 +216,7 @@ public class HomeActivity extends Activity {
     private Welcome hello;
     private CarLog log;
     private FuelPanel fuel;
-    private TextView fuelTile;
+    private TextView fuelTile, lightTile;
 
     // paid: what a spoken fill said, or "".
     void openFuel(String paid, boolean full) {
@@ -415,11 +419,26 @@ public class HomeActivity extends Activity {
         fuelTile = shortcut(top, "Petrol", R.drawable.ic_fuel, v -> openFuel("", false));
         shortcut(bottom, "Kids", R.drawable.ic_kid, v -> kidsMode());
         // Car's ambient light kit: tap switches it on or off, long press puts it on music.
-        shortcut(bottom, LIGHT, R.drawable.ic_light, v -> light((TextView) v, AmbientLight.TOGGLE)).setOnLongClickListener(v -> {
+        lightTile = shortcut(bottom, LIGHT, R.drawable.ic_light, v -> light((TextView) v, AmbientLight.TOGGLE));
+        lightTile.setOnLongClickListener(v -> {
             light((TextView) v, AmbientLight.MUSIC);
             return true;
         });
         return grid;
+    }
+
+    // The voice button's own commands. Main thread.
+    void does(VoiceCommand.Kind k) {
+        switch (k) {
+            case HOME: goHome(); break;
+            case PUMP: nearestPump(); break;
+            case KIDS: closeFuel(); kidsMode(); break;
+            case KIDS_OFF: exitKidsMode(); break;
+            case MAP: closeFuel(); break;
+            case LIGHT_ON: light(lightTile, AmbientLight.ON); break;
+            case LIGHT_OFF: light(lightTile, AmbientLight.OFF); break;
+            default:
+        }
     }
 
     private void light(TextView b, int job) {

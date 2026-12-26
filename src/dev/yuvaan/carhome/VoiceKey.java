@@ -3,15 +3,23 @@ package dev.yuvaan.carhome;
 import android.app.Activity;
 import android.app.SearchManager;
 import android.content.Intent;
+import android.graphics.Color;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.speech.RecognizerIntent;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.util.ArrayList;
 
 // The steering voice button opens this app's launch activity (the box's
@@ -44,7 +52,95 @@ public class VoiceKey extends Activity {
             finish();
             return;
         }
+        mine = true;
         openedAt = android.os.SystemClock.uptimeMillis();
+        String wav = getIntent().getStringExtra("wav");
+        if (Ears.ready()) {
+            listen(wav == null ? null : new File(getExternalFilesDir(null), wav));
+        } else {
+            Ears.warm(this);
+            askGoogle();
+        }
+    }
+
+    private Ears ears;
+    private TextView pill;
+    private AudioFocusRequest focus;
+    private boolean mine;
+
+    // Our own ears first, with the music held meanwhile.
+    private void listen(File test) {
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).build();
+        getSystemService(AudioManager.class).requestAudioFocus(focus);
+        pill = Ui.text(this, "●  Bolo…", 20, Color.WHITE, true);
+        pill.setBackground(Ui.flat(this, 26, Color.rgb(20, 24, 36)));
+        pill.setPadding(Ui.dp(this, 26), Ui.dp(this, 12), Ui.dp(this, 26), Ui.dp(this, 12));
+        FrameLayout over = new FrameLayout(this);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = Ui.dp(this, 28);
+        over.addView(pill, lp);
+        over.setOnClickListener(v -> finish()); // a tap anywhere cancels
+        setContentView(over);
+        getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+        getWindow().getInsetsController().setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        ears = new Ears(this, test, new Ears.Heard() {
+            @Override
+            public void command(VoiceCommand c) {
+                act(c, "");
+                finish();
+            }
+
+            @Override
+            public void words(String spoken) {
+                run(spoken);
+                finish();
+            }
+
+            @Override
+            public void online() {
+                openedAt = android.os.SystemClock.uptimeMillis();
+                pill.setText("●  Dekh raha hu…");
+            }
+
+            @Override
+            public void failed(String why) {
+                hush();
+                if (why == null) {
+                    pill.setVisibility(android.view.View.GONE);
+                    askGoogle();
+                    return;
+                }
+                Toast.makeText(VoiceKey.this, why, Toast.LENGTH_SHORT).show();
+                finish();
+            }
+        });
+        ears.start();
+    }
+
+    // Stop listening and let the music go on.
+    private void hush() {
+        if (ears != null) ears.stop();
+        ears = null;
+        if (focus != null) getSystemService(AudioManager.class).abandonAudioFocusRequest(focus);
+        focus = null;
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (ears != null) finish(); // something else came on screen
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        hush();
+        if (!mine) return;
+        openedAt = 0;
+        if (!HomeActivity.showing) CarTap.showOverApps(true); // see HomeActivity.onPause
+    }
+
+    private void askGoogle() {
         Intent listen = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
@@ -70,6 +166,10 @@ public class VoiceKey extends Activity {
     private void run(String spoken) {
         VoiceCommand c = VoiceCommand.parse(spoken);
         Log.i(TAG, "Heard \"" + spoken + "\" -> " + c);
+        act(c, spoken);
+    }
+
+    private void act(VoiceCommand c, String spoken) {
         switch (c.kind) {
             case OPEN:
                 if (!open(c.query)) start(new Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, spoken));
@@ -104,6 +204,14 @@ public class VoiceKey extends Activity {
             case PREVIOUS: key(KeyEvent.KEYCODE_MEDIA_PREVIOUS); break;
             case PAUSE: key(KeyEvent.KEYCODE_MEDIA_PAUSE); break;
             case RESUME: key(KeyEvent.KEYCODE_MEDIA_PLAY); break;
+            case LOUDER: volume(AudioManager.ADJUST_RAISE); break;
+            case SOFTER: volume(AudioManager.ADJUST_LOWER); break;
+            case HOME: case PUMP: case KIDS: case KIDS_OFF: case MAP: case LIGHT_ON: case LIGHT_OFF: {
+                HomeActivity home = HomeActivity.live;
+                if (home != null) home.does(c.kind);
+                start(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+                break;
+            }
             default:
                 start(new Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, c.query));
         }
@@ -127,6 +235,11 @@ public class VoiceKey extends Activity {
             }
         }
         return false;
+    }
+
+    private void volume(int way) {
+        AudioManager audio = getSystemService(AudioManager.class);
+        for (int i = 0; i < 2; i++) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, way, AudioManager.FLAG_SHOW_UI);
     }
 
     private void key(int code) {

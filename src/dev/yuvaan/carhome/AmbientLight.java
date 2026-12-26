@@ -31,14 +31,14 @@ import java.util.function.Consumer;
 // Each tap connects, reads the setting, writes the change and disconnects,
 // so the phone app can still connect when the box is idle.
 class AmbientLight {
-    static final int TOGGLE = 0, MUSIC = 2;
+    static final int TOGGLE = 0, MUSIC = 2, ON = 3, OFF = 4;
     private static final String TAG = "CarHomeLight";
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private static final String[] SERVICES = {"0000ae30-0000-1000-8000-00805f9b34fb", "0000af30-0000-1000-8000-00805f9b34fb",
             "0000ae00-0000-1000-8000-00805f9b34fb", "00010203-0405-0607-0809-0a0b0c0d1910"};
 
     private final Context c;
-    private final int job;
+    private final int job, setting;
     private final Consumer<String> done;
     private final Handler main = new Handler(Looper.getMainLooper());
     private BluetoothGatt gatt;
@@ -56,6 +56,7 @@ class AmbientLight {
     private AmbientLight(Context c, int job, Consumer<String> done) {
         this.c = c.getApplicationContext();
         this.job = job;
+        this.setting = job == MUSIC ? 2 : 0;
         this.done = done;
     }
 
@@ -136,30 +137,30 @@ class AmbientLight {
 
             @Override
             public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
-                send(frame(0x90, 0x7C, job));
+                send(frame(0x90, 0x7C, setting));
             }
 
             @Override
             public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic ch) {
                 byte[] v = ch.getValue();
                 Log.i(TAG, "got " + hex(v));
-                // Our answer: 2E 7C <len> <job> <values...> <checksum>
+                // Our answer: 2E 7C <len> <setting> <values...> <checksum>
                 // The kit reports the setting again after each write; act on the first answer only,
                 // or every echo flips the light back.
-                if (wrote || v == null || v.length < 6 || v[0] != 0x2E || (v[1] & 255) != 0x7C || v[3] != job) return;
+                if (wrote || v == null || v.length < 6 || v[0] != 0x2E || (v[1] & 255) != 0x7C || v[3] != setting) return;
                 wrote = true;
                 int[] vals = new int[(v[2] & 255) - 1];
                 for (int i = 0; i < vals.length; i++) vals[i] = v[4 + i] & 255;
                 String word;
-                if (job == TOGGLE) {
-                    vals[0] ^= 0x40;
+                if (setting == 0) {
+                    vals[0] = job == TOGGLE ? vals[0] ^ 0x40 : job == ON ? vals[0] | 0x40 : vals[0] & ~0x40;
                     word = (vals[0] & 0x40) != 0 ? "On" : "Off";
                 } else {
                     vals[0] = (vals[0] & 0xF0) | 4;
                     word = "Music";
                 }
                 int[] data = new int[vals.length + 1];
-                data[0] = job;
+                data[0] = setting;
                 System.arraycopy(vals, 0, data, 1, vals.length);
                 send(frame(0x8D, data));
                 main.postDelayed(() -> finish(word), 400);

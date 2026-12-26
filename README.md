@@ -13,6 +13,9 @@ Demo: https://x.com/adityarya_ai/status/2113925581184414074
   in the dock swaps them by hand.
 - **Voice on the steering button**: press it, say "navigate to India Gate" or
   "play Paint the Town Red". English and Hinglish both work.
+- **Offline voice commands** (optional): with a 42 MB Hindi model on the box it
+  knows "ghar chalo", "agla gaana", "petrol pump dikhao", "kids mode chalu karo",
+  "awaaz kam karo", "light jalao" and more by itself. See below.
 - **Kids mode**: one tap gives YouTube on 60% of the screen and Maps on 40%.
 - **Fuel log, no OBD needed**: type what you paid and the price per litre. The
   box counts the kilometres from GPS and shows the average (after two full
@@ -113,7 +116,8 @@ Needs JDK 17 and the Android SDK (build-tools 34, platform android-34).
    curl -s "$base/platform.x509.pem?format=TEXT" | base64 -d > keys/platform.x509.pem
    ```
 2. `ANDROID_SDK=/path/to/sdk JDK=/path/to/jdk/bin ./build.sh` (Windows:
-   `build.ps1`). The script checks the key's fingerprint before signing.
+   `build.ps1`). The script checks the key's fingerprint before signing, and
+   downloads Vosk and JNA into `libs/` the first time.
 
 The map is a second, ordinary app in `carmap/`: `./carmap/build.sh` makes
 `carmap/carmap.apk`, and `setup.sh` installs it if it is there. Without it, the
@@ -151,6 +155,28 @@ Home. The car fills the middle 81% of the width and its tyres touch the floor
 at 78% of the height; the rest is room for its glow and reflection.
 
 All of it stays on the box.
+
+## Offline voice commands
+
+Push the small Hindi model of [Vosk](https://alphacephei.com/vosk/models) once,
+as one file (many small ones can fail over Wi-Fi):
+
+```
+curl -sO https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
+unzip -q vosk-model-small-hi-0.22.zip
+tar cf model.tar -C vosk-model-small-hi-0.22 am conf graph ivector
+adb push model.tar /data/local/tmp/
+adb shell 'cd /sdcard/Android/data/dev.yuvaan.carhome/files && mkdir -p vosk && cd vosk && tar xf /data/local/tmp/model.tar && rm /data/local/tmp/model.tar'
+```
+
+Restart Car Home. The box then listens first itself, for the phrases in
+`VoiceCommand.java`. Anything else (songs, places) goes to the box's Google
+recognizer as the same sound, so nothing is said twice; with its English (India)
+pack installed that works without internet too. Without the model, the voice
+button opens Google's own dialog, as before.
+
+Test it with a recording (16 kHz mono wav, plain 44-byte header) in `files/`:
+`adb shell am start -n dev.yuvaan.carhome/.VoiceKey --es wav test.wav`
 
 ## Handy adb commands
 
