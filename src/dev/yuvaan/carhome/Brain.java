@@ -148,6 +148,7 @@ final class Brain {
         if (e instanceof WebSocket.Closed) {
             int code = ((WebSocket.Closed) e).code;
             if (m.contains("api key") || code == 401 || code == 403) return "The AI key doesn't work";
+            if (m.contains("credits")) return "The AI key has no credit left";
             if (m.contains("quota") || m.contains("exhausted") || code == 429) return "AI limit reached, try later";
             return "AI didn't answer, try again";
         }
