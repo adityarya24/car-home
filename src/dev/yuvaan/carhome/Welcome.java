@@ -84,6 +84,13 @@ final class Welcome extends FrameLayout {
         // The tail lights of res/drawable/car.xml.
         lights.moveTo(20, 70); lights.quadTo(34, 64, 56, 70); lights.lineTo(54, 84); lights.quadTo(34, 84, 19, 86); lights.close();
         lights.moveTo(180, 70); lights.quadTo(166, 64, 144, 70); lights.lineTo(146, 84); lights.quadTo(166, 84, 181, 86); lights.close();
+        // Before the first frame, so nothing else shows ahead of the held one.
+        from = OPENING.isFile() && film().isFile() ? OPENED : 0;
+        hold();
+    }
+
+    private File film() {
+        return new File(getContext().getExternalFilesDir("welcome"), "film.mp4");
     }
 
     static void setName(Context c, String name) {
@@ -115,7 +122,7 @@ final class Welcome extends FrameLayout {
     void play() {
         if (left) return;
         CarTap.fadeDock(0);
-        File f = new File(getContext().getExternalFilesDir("welcome"), "film.mp4");
+        File f = film();
         if (f.isFile()) roll(f);
         else begin();
     }
@@ -168,8 +175,6 @@ final class Welcome extends FrameLayout {
     private void roll(File f) {
         seconds = 60; // until its length is known
         wordsAt = WORDS_IN;
-        from = OPENING.isFile() ? OPENED : 0;
-        hold();
         TextureView screen = new TextureView(getContext());
         addView(screen, new LayoutParams(-1, -1));
         postDelayed(draw, FILM_WAIT_MS);
@@ -320,7 +325,7 @@ final class Welcome extends FrameLayout {
     @Override
     protected void dispatchDraw(Canvas c) {
         super.dispatchDraw(c);
-        if (getChildCount() == 0) return;
+        if (getChildCount() == 0 && (began != 0 || held == null)) return;
         if (began != 0) at = (SystemClock.uptimeMillis() - began) / 1000f;
         else if (held != null) c.drawBitmap(held, null, new Rect(0, 0, getWidth(), getHeight()), null);
         else c.drawColor(Color.BLACK);
