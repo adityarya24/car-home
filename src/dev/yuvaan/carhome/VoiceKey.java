@@ -72,7 +72,7 @@ public class VoiceKey extends Activity {
     private void listen(File test) {
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).build();
         getSystemService(AudioManager.class).requestAudioFocus(focus);
-        pill = Ui.text(this, "●  Bolo…", 20, Color.WHITE, true);
+        pill = Ui.text(this, "●  Listening…", 20, Color.WHITE, true);
         pill.setBackground(Ui.flat(this, 26, Color.rgb(20, 24, 36)));
         pill.setPadding(Ui.dp(this, 26), Ui.dp(this, 12), Ui.dp(this, 26), Ui.dp(this, 12));
         FrameLayout over = new FrameLayout(this);
@@ -99,7 +99,7 @@ public class VoiceKey extends Activity {
             @Override
             public void online() {
                 openedAt = android.os.SystemClock.uptimeMillis();
-                pill.setText("●  Dekh raha hu…");
+                pill.setText("●  Working on it…");
             }
 
             @Override
@@ -144,7 +144,7 @@ public class VoiceKey extends Activity {
         Intent listen = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Bolo: play…, navigate to…, next");
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say: play…, navigate to…, next");
         try {
             startActivityForResult(listen, LISTEN);
         } catch (Exception e) {
@@ -253,7 +253,7 @@ public class VoiceKey extends Activity {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
             Log.w(TAG, "Can't start " + i, e);
-            Toast.makeText(this, "Ye nahi ho paya", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Couldn't do that", Toast.LENGTH_SHORT).show();
         }
     }
 }

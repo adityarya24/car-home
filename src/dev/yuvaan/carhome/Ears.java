@@ -149,7 +149,7 @@ final class Ears {
                 return;
             }
             if (text.isEmpty() && !spoke) {
-                tell(() -> heard.failed("Kuch suna nahi"));
+                tell(() -> heard.failed("Didn't hear anything"));
                 return;
             }
             toGoogle(in, all, n);
@@ -231,7 +231,7 @@ final class Ears {
                 letGo();
                 String t = first(b);
                 if (t.isEmpty()) t = (settled + " " + latest).trim();
-                if (t.isEmpty()) heard.failed("Samjha nahi, phir se bolo");
+                if (t.isEmpty()) heard.failed("Didn't catch that, try again");
                 else heard.words(t);
             }
 
@@ -243,11 +243,11 @@ final class Ears {
                 switch (error) {
                     case SpeechRecognizer.ERROR_NO_MATCH:
                     case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
-                        heard.failed("Samjha nahi, phir se bolo");
+                        heard.failed("Didn't catch that, try again");
                         break;
                     case SpeechRecognizer.ERROR_NETWORK:
                     case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
-                        heard.failed("Net nahi hai");
+                        heard.failed("No internet");
                         break;
                     default:
                         heard.failed(null);
@@ -288,7 +288,7 @@ final class Ears {
             if (stopped || google == null) return;
             google = null;
             Log.w(TAG, "Google never answered");
-            heard.failed("Samjha nahi, phir se bolo");
+            heard.failed("Didn't catch that, try again");
         }, GOOGLE_MS);
     }
 
