@@ -129,6 +129,12 @@ Each time the box starts, the car's lights come on and it greets you.
   `/sdcard/Android/data/dev.yuvaan.carhome/files/welcome/film.mp4` and it plays
   over the whole screen instead of the drawing. Your name shows from second 3 to
   5, and the last 0.6 seconds fade into the home screen.
+- Your film from the moment the box starts: make the film's first 50 frames (at
+  30 fps) into an Android boot animation that ends holding on frame 50, and push
+  that frame as `files/welcome/hold.png` next to the film. On boxes that play
+  `/data/bootanimation.zip`, Car Home sees it, keeps the held frame on the screen
+  while Android finishes starting (it becomes the wallpaper), and carries the
+  film on from there. How the zip gets to `/data` differs by box.
 - See it again: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --ez welcome true`
 
 Your own car can replace the drawn one on the home screen (the hello keeps

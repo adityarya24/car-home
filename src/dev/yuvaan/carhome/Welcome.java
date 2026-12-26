@@ -1,13 +1,17 @@
 package dev.yuvaan.carhome;
 
+import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
@@ -28,6 +32,8 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -46,6 +52,14 @@ final class Welcome extends FrameLayout {
     private static final float DRAWN = 5.4f;
     // The film: words from here to there, then home shows through it.
     private static final float WORDS_IN = 2.9f, WORDS_OUT = 4.7f;
+    // With our own boot animation the film's opening has already been on the
+    // screen while Android started, so it goes on from the frame that held.
+    private static final File OPENING = new File("/data/bootanimation.zip");
+    private static final float OPENED = 50 / 30f;
+    // That frame is also put wherever Android shows something of its own between
+    // the two: the wallpaper, and the box's picture for its starting screen.
+    private static final File STARTING = new File("/cache/clogo.png");
+    private static final String HELD = "held";
     private static final long FILM_WAIT_MS = 4000; // the box is busy just after a start
     private static final String PREFS = "welcome", NAME = "name", BOOT = "boot";
     private static final String TAG = "CarHomeWelcome";
@@ -57,8 +71,9 @@ final class Welcome extends FrameLayout {
     private float at;
     private long began, speakAt;
     private MediaPlayer player, film;
-    private float seconds = DRAWN, wordsAt = 2.0f;
+    private float seconds = DRAWN, wordsAt = 2.0f, from;
     private boolean left;
+    private Bitmap held;
 
     Welcome(Context c, int hour) {
         super(c);
@@ -110,7 +125,7 @@ final class Welcome extends FrameLayout {
     private void begin() {
         if (left || began != 0) return;
         removeCallbacks(draw);
-        began = SystemClock.uptimeMillis();
+        began = SystemClock.uptimeMillis() - (long) (from * 1000);
         speakAt = began + (long) (wordsAt * 1000) - 300; // as the words appear
         speak();
         invalidate();
@@ -123,12 +138,38 @@ final class Welcome extends FrameLayout {
         removeAllViews();
         seconds = DRAWN;
         wordsAt = 2.0f;
+        from = 0;
         begin();
+    }
+
+    private void hold() {
+        Context c = getContext();
+        File f = new File(c.getExternalFilesDir("welcome"), "hold.png");
+        if (from == 0 || !f.isFile()) return;
+        Bitmap b = BitmapFactory.decodeFile(f.getPath());
+        if (b == null) return;
+        held = b;
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (p.getLong(HELD, 0) == f.lastModified() && STARTING.isFile()) return;
+        new Thread(() -> {
+            try {
+                Files.copy(f.toPath(), STARTING.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                STARTING.setReadable(true, false);
+                WallpaperManager w = c.getSystemService(WallpaperManager.class);
+                w.suggestDesiredDimensions(b.getWidth(), b.getHeight());
+                w.setBitmap(b, null, false, WallpaperManager.FLAG_SYSTEM);
+                p.edit().putLong(HELD, f.lastModified()).apply();
+            } catch (Exception e) {
+                Log.w(TAG, "Can't put the held frame in place", e);
+            }
+        }).start();
     }
 
     private void roll(File f) {
         seconds = 60; // until its length is known
         wordsAt = WORDS_IN;
+        from = OPENING.isFile() ? OPENED : 0;
+        hold();
         TextureView screen = new TextureView(getContext());
         addView(screen, new LayoutParams(-1, -1));
         postDelayed(draw, FILM_WAIT_MS);
@@ -146,7 +187,11 @@ final class Welcome extends FrameLayout {
                     p.setOnPreparedListener(x -> {
                         if (film != x) return;
                         seconds = x.getDuration() / 1000f;
-                        x.start();
+                        if (from == 0) x.start();
+                        else x.seekTo((long) (from * 1000), MediaPlayer.SEEK_CLOSEST);
+                    });
+                    p.setOnSeekCompleteListener(x -> {
+                        if (film == x) x.start();
                     });
                     p.setOnInfoListener((x, what, extra) -> {
                         if (film == x && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) begin();
@@ -277,6 +322,7 @@ final class Welcome extends FrameLayout {
         super.dispatchDraw(c);
         if (getChildCount() == 0) return;
         if (began != 0) at = (SystemClock.uptimeMillis() - began) / 1000f;
+        else if (held != null) c.drawBitmap(held, null, new Rect(0, 0, getWidth(), getHeight()), null);
         else c.drawColor(Color.BLACK);
         float h = getHeight();
         words(c, getWidth() / 2f, h, over(wordsAt, wordsAt + 0.7f) * (1 - over(WORDS_OUT, WORDS_OUT + 0.5f)), h * 0.24f);
