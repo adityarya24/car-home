@@ -14,7 +14,12 @@ Demo: https://x.com/adityarya_ai/status/2113925581184414074
 - **Voice on the steering button**: press it, say "navigate to India Gate" or
   "play Paint the Town Red". English and Hinglish both work.
 - **Kids mode**: one tap gives YouTube on 60% of the screen and Maps on 40%.
-- **Shortcuts**: Home, nearest petrol pump, and a fixed app dock.
+- **Fuel log, no OBD needed**: type what you paid and the price per litre. The
+  box counts the kilometres from GPS and shows the average (after two full
+  tanks), the km left and this month's spend. "2000 ka petrol dala" on the voice
+  button fills in the amount.
+- **Papers**: home reminds you 30 days before the insurance or PUC ends.
+- **Shortcuts**: Home, fuel (with the nearest pump), and a fixed app dock.
 - **Big keyboard** for typing in Maps and YouTube without squinting.
 - **Swipe from the left edge for Back**, even in full-screen apps.
 
@@ -135,6 +140,7 @@ Each time the box starts, the car's lights come on and it greets you.
   `/data/bootanimation.zip`, Car Home sees it, keeps the held frame on the screen
   while Android finishes starting (it becomes the wallpaper), and carries the
   film on from there. How the zip gets to `/data` differs by box.
+- After a stop under ten minutes the film plays without the voice.
 - See it again: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --ez welcome true`
 
 Your own car can replace the drawn one on the home screen (the hello keeps
@@ -148,6 +154,8 @@ All of it stays on the box.
 
 ## Handy adb commands
 
+- Fuel and papers (each is optional):
+  `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --es fuel Diesel --ei tank 48 --es insurance 2027-03-31 --es puc 2027-01-15`
 - Test voice without talking:
   `adb shell am start -n dev.yuvaan.carhome/.VoiceKey --es say "navigate to India Gate"`
 - Google Maps in the panel all the time: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --es map google`

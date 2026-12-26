@@ -82,6 +82,11 @@ public class VoiceKey extends Activity {
                 else start(nav);
                 break;
             }
+            case FUEL:
+                // Only filled in: the amount may be misheard, so Save stays a touch.
+                start(new Intent(this, HomeActivity.class).putExtra("paid", c.query)
+                        .putExtra("full", spoken.toLowerCase(java.util.Locale.ROOT).contains("full")));
+                break;
             case PLAY_MUSIC:
                 if (!HomeActivity.playFromSearch(c.query)) {
                     start(new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)

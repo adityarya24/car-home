@@ -21,7 +21,7 @@ import java.util.Locale;
 final class DriveView extends View {
     // Drawn on a 272-wide board and scaled to whatever width it gets.
     private static final float BOARD = 272;
-    private static final int DIM = Color.rgb(174, 182, 196), FAINT = Color.rgb(141, 150, 166);
+    private static final int DIM = Color.rgb(174, 182, 196), FAINT = Color.rgb(141, 150, 166), AMBER = Color.rgb(255, 190, 92);
     // The box's screen runs at 30 fps.
     private static final long FRAME_MS = 33;
 
@@ -33,7 +33,7 @@ final class DriveView extends View {
     private final Path path = new Path();
     private Shader road, beam;
     private float shadedFor;
-    private String weather = "";
+    private String weather = "", notice = "";
     private boolean driving;
     private int kmh = -1; // -1: no GPS speed
     private float rolled; // how far the lane marks have moved, in marks
@@ -47,6 +47,13 @@ final class DriveView extends View {
 
     void setWeather(String line) {
         weather = line;
+        invalidate();
+    }
+
+    // Something to see to, like insurance about to end; "" for nothing.
+    void setNotice(String line) {
+        if (notice.equals(line)) return;
+        notice = line;
         invalidate();
     }
 
@@ -128,8 +135,13 @@ final class DriveView extends View {
         CharSequence line = android.text.TextUtils.ellipsize(weather, new android.text.TextPaint(text),
                 BOARD - 34, android.text.TextUtils.TruncateAt.END);
         write(c, line.toString(), 18, 113, 15, DIM, plain, Paint.Align.LEFT);
+        int low = 0;
+        if (!notice.isEmpty()) {
+            write(c, notice, 18, 134, 15, AMBER, medium, Paint.Align.LEFT);
+            low = 21;
+        }
         // Whatever height is left goes to the car.
-        float width = Math.min(200, photo == null ? (h - 122) / 0.7f : (h - 146) / photo.height(1));
+        float width = Math.min(200, photo == null ? (h - 122 - low) / 0.7f : (h - 146 - low) / photo.height(1));
         if (width > 70) drawCar(c, BOARD / 2, h - (photo == null ? 2 : 16), width);
     }
 

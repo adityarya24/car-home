@@ -73,10 +73,13 @@ final class Welcome extends FrameLayout {
     private MediaPlayer player, film;
     private float seconds = DRAWN, wordsAt = 2.0f, from;
     private boolean left;
+    private final boolean quiet;
     private Bitmap held;
 
-    Welcome(Context c, int hour) {
+    // quiet: the car was off for a moment only; the same picture, no voice.
+    Welcome(Context c, int hour, boolean quiet) {
         super(c);
+        this.quiet = quiet;
         setWillNotDraw(false);
         car = c.getDrawable(R.drawable.car).mutate();
         hello = part(hour).hello;
@@ -256,6 +259,7 @@ final class Welcome extends FrameLayout {
     // Loaded right away and held until its moment: just after a start the box can
     // take a second to open a file.
     private void speak() {
+        if (quiet) return;
         File dir = getContext().getExternalFilesDir("greeting");
         List<File> files = choices(dir == null ? null : dir.listFiles(), part(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)));
         if (files.isEmpty()) return;

@@ -96,6 +96,7 @@ public class HomeActivity extends Activity {
 
     // The dock's map button swaps the panel between our map and Google Maps.
     void openMaps() {
+        if (closeFuel()) return;
         if (maps.pkg.equals(CARMAP) || !ownMap()) maps.show(MAPS, "Maps");
         else maps.show(CARMAP, "Map");
     }
@@ -125,11 +126,13 @@ public class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        log = new CarLog(this);
         setContentView(build());
         live = this;
         siri = new SiriWatch(this);
         siri.start();
         speed = new Speed(this, (kmh, driving) -> {
+            log.tick(kmh, driving, android.os.SystemClock.elapsedRealtime());
             if (android.os.SystemClock.uptimeMillis() > previewUntil) onSpeed(kmh, driving);
         });
         speed.start();
@@ -148,6 +151,7 @@ public class HomeActivity extends Activity {
         main.removeCallbacks(tick);
         main.post(tick);
         showNight();
+        showLog(); // the days left, the km left
         showing = true;
         CarTap.showOverApps(false);
     }
@@ -194,14 +198,53 @@ public class HomeActivity extends Activity {
         }
         String name = intent.getStringExtra("name");
         if (name != null) Welcome.setName(this, name);
-        if (name != null || intent.hasExtra("welcome")) welcome(root);
+        if (name != null || intent.hasExtra("welcome")) welcome(root, false);
+        if (intent.hasExtra("fuel")) log.setFuel(intent.getStringExtra("fuel"));
+        if (intent.hasExtra("tank")) log.setTank(intent.getIntExtra("tank", 45));
+        for (String paper : new String[]{CarLog.INSURANCE, CarLog.PUC}) {
+            String day = intent.getStringExtra(paper);
+            if (day != null) log.setEnds(paper, java.time.LocalDate.parse(day));
+        }
+        if (intent.hasExtra("paid")) openFuel(intent.getStringExtra("paid"), intent.getBooleanExtra("full", false));
+        showLog();
     }
 
     private Welcome hello;
+    private CarLog log;
+    private FuelPanel fuel;
+    private TextView fuelTile;
 
-    private void welcome(FrameLayout over) {
+    // paid: what a spoken fill said, or "".
+    void openFuel(String paid, boolean full) {
+        closeFuel();
+        fuel = new FuelPanel(this, log, paid, full, this::nearestPump, this::showLog);
+        // The dock stays in reach.
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+        lp.rightMargin = Ui.dp(this, Dock.WIDTH_DP);
+        root.addView(fuel, lp);
+    }
+
+    private boolean closeFuel() {
+        boolean open = fuel != null && fuel.isAttachedToWindow();
+        if (open) fuel.close();
+        fuel = null;
+        return open;
+    }
+
+    private void nearestPump() {
+        navigate(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode("petrol pump"))).setPackage(MAPS));
+    }
+
+    // What the log says on the home screen itself.
+    private void showLog() {
+        int km = log.range();
+        fuelTile.setText(km < 0 ? log.fuel() : "~" + km + " km");
+        drive.setNotice(log.warning());
+    }
+
+    private void welcome(FrameLayout over, boolean quiet) {
         if (hello != null) hello.leave();
-        hello = new Welcome(this, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY));
+        hello = new Welcome(this, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), quiet);
         over.addView(hello, new FrameLayout.LayoutParams(-1, -1));
         hello.post(hello::play);
     }
@@ -259,7 +302,8 @@ public class HomeActivity extends Activity {
         nightShade.setBackgroundColor(Color.argb(40, 0, 0, 0));
         nightShade.setVisibility(View.GONE);
         root.addView(nightShade, new FrameLayout.LayoutParams(-1, -1));
-        if (Welcome.due(this)) welcome(root);
+        showLog();
+        if (Welcome.due(this)) welcome(root, CarLog.shortStop(this));
         return root;
     }
 
@@ -368,8 +412,7 @@ public class HomeActivity extends Activity {
             askHome();
             return true;
         });
-        shortcut(top, "Petrol", R.drawable.ic_fuel, v -> navigate(new Intent(Intent.ACTION_VIEW,
-                Uri.parse("geo:0,0?q=" + Uri.encode("petrol pump"))).setPackage(MAPS)));
+        fuelTile = shortcut(top, "Petrol", R.drawable.ic_fuel, v -> openFuel("", false));
         shortcut(bottom, "Kids", R.drawable.ic_kid, v -> kidsMode());
         // Car's ambient light kit: tap switches it on or off, long press puts it on music.
         shortcut(bottom, LIGHT, R.drawable.ic_light, v -> light((TextView) v, AmbientLight.TOGGLE)).setOnLongClickListener(v -> {
@@ -565,6 +608,7 @@ public class HomeActivity extends Activity {
 
     // A spoken route: show it in the Maps panel, not full screen.
     boolean navigate(Intent route) {
+        closeFuel();
         if (maps == null || !maps.open(route)) return false;
         maps.pkg = MAPS; // so the panel keeps Google Maps running, not our map
         main.removeCallbacks(ourMap);

@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 // What a spoken line asks for. English and Hinglish: "navigate to India Gate",
 // "India Gate le chalo", "play Arijit Singh", "Arijit ke gaane bajao", "next".
 final class VoiceCommand {
-    enum Kind { OPEN, NAVIGATE, PLAY_MUSIC, PLAY_VIDEO, NEXT, PREVIOUS, PAUSE, RESUME, SEARCH }
+    enum Kind { OPEN, NAVIGATE, PLAY_MUSIC, PLAY_VIDEO, NEXT, PREVIOUS, PAUSE, RESUME, FUEL, SEARCH }
 
     final Kind kind;
     final String query;
@@ -24,6 +24,8 @@ final class VoiceCommand {
     private static final Pattern OPEN = Pattern.compile("^(?:open|launch) (.+?)(?: app)?$|^(.+?)(?: app)? (?:kholo|khol do|open karo)$");
     private static final Pattern PLAY_EN = Pattern.compile("^(?:play|put on|start) (.+)$");
     private static final Pattern PLAY_HI = Pattern.compile("^(.+?) (?:bajao|chalao|lagao|sunao|play karo)$");
+    private static final Pattern FUEL = Pattern.compile(
+            "^(?:₹ ?|rs ?)?(\\d{2,5}) ?(?:₹|rs|rupees?|rupaye|rupay|rupye)? ?(?:ka|ke|ki|worth of)? ?(?:petrol|diesel|fuel|tel)\\b.*$");
     private static final Pattern VIDEO = Pattern.compile(
             "^(?:(?:play|put on|start|show) (.+)|(.+?) (?:bajao|chalao|lagao|sunao|dikhao|play karo))$");
     private static final Pattern ON_VIDEO = Pattern.compile("^(.+?) (?:on|in|par|pe) youtube$");
@@ -45,6 +47,10 @@ final class VoiceCommand {
             case "resume": case "play": case "continue": case "play music": case "gaana chalao": case "gana chalao":
                 return new VoiceCommand(Kind.RESUME, null);
         }
+
+        // "2000 ka petrol dala", "1,500 rupees diesel full tank": query is the amount.
+        Matcher f = FUEL.matcher(s.replaceAll("(?<=\\d) (?=\\d{3}\\b)", ""));
+        if (f.matches()) return new VoiceCommand(Kind.FUEL, f.group(1));
 
         Matcher o = OPEN.matcher(s);
         if (o.matches()) return new VoiceCommand(Kind.OPEN, (o.group(1) != null ? o.group(1) : o.group(2)).trim());
