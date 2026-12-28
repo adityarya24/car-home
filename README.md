@@ -21,6 +21,8 @@ Demo: https://x.com/adityarya_ai/status/2113925581184414074
   box counts the kilometres from GPS and shows the average (after two full
   tanks), the km left and this month's spend. "2000 ka petrol dala" on the voice
   button fills in the amount.
+- **Engine screen** (a preview for now): tap the car. It has a demo with made-up
+  readings; reading a real OBD adapter is not built yet.
 - **Papers**: home reminds you 30 days before the insurance or PUC ends.
 - **Shortcuts**: Home, fuel (with the nearest pump), and a fixed app dock.
 - **Big keyboard** for typing in Maps and YouTube without squinting.
@@ -208,6 +210,7 @@ Test without a key against your own server: add
 - Google Maps in the panel all the time: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --es map google`
   (`--es map own` brings back the app's own map between routes)
 - Preview the driving screen: `adb shell am start -n dev.yuvaan.carhome/.HomeActivity --ei speed 48`
+- Preview it with engine readings for a minute: the same with `--es engine drive`
 
 ## Privacy
 

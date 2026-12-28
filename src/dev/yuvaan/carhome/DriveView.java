@@ -35,6 +35,7 @@ final class DriveView extends View {
     private float shadedFor;
     private String weather = "", notice = "";
     private boolean driving;
+    private Engine engine; // null without an OBD adapter
     private int kmh = -1; // -1: no GPS speed
     private float rolled; // how far the lane marks have moved, in marks
     private long lastFrame;
@@ -63,6 +64,12 @@ final class DriveView extends View {
         invalidate();
     }
 
+    void setEngine(Engine e) {
+        if (engine == null && e == null) return;
+        engine = e;
+        invalidate();
+    }
+
     void setDriving(boolean on) {
         if (driving == on) return;
         driving = on;
@@ -88,10 +95,14 @@ final class DriveView extends View {
         write(c, "km/h", BOARD / 2, 126, 14, FAINT, plain, Paint.Align.CENTER);
 
         float top = 140, mid = BOARD / 2;
-        if (road == null || shadedFor != h) {
+        if (engine != null) {
+            drawEngine(c, engine);
+            top = 158;
+        }
+        if (road == null || shadedFor != h + top) {
             road = new LinearGradient(0, top, 0, h, Color.argb(0, 42, 51, 68), Color.rgb(42, 51, 68), Shader.TileMode.CLAMP);
             beam = new LinearGradient(0, top, 0, h * 0.8f, Color.argb(0, 61, 139, 255), Color.argb(215, 61, 139, 255), Shader.TileMode.CLAMP);
-            shadedFor = h;
+            shadedFor = h + top;
         }
         shape(c, road, mid - 24, mid + 24, top, 4, BOARD - 4, h);
         shape(c, beam, mid - 7, mid + 7, top, mid - 40, mid + 40, h * 0.8f);
@@ -119,6 +130,28 @@ final class DriveView extends View {
             postInvalidateDelayed(FRAME_MS);
         }
         lastFrame = at;
+    }
+
+    // Beside and under the speed: engine heat, battery, and a rev bar.
+    private void drawEngine(Canvas c, Engine e) {
+        if (e.demo) write(c, "DEMO", BOARD / 2, 26, 14, AMBER, medium, Paint.Align.CENTER);
+        if (!Float.isNaN(e.coolant)) {
+            write(c, "Engine", 16, 104, 13, FAINT, plain, Paint.Align.LEFT);
+            write(c, Math.round(e.coolant) + "°", 16, 126, 20, e.heat() == Engine.OK ? Color.WHITE : EnginePanel.color(e.heat()),
+                    medium, Paint.Align.LEFT);
+        }
+        if (!Float.isNaN(e.volts)) {
+            write(c, "Battery", BOARD - 14, 104, 13, FAINT, plain, Paint.Align.RIGHT);
+            write(c, String.format(Locale.ENGLISH, "%.1f V", e.volts), BOARD - 14, 126, 20,
+                    e.battery() == Engine.OK ? Color.WHITE : EnginePanel.color(e.battery()), medium, Paint.Align.RIGHT);
+        }
+        paint.setShader(null);
+        paint.setColor(Color.rgb(38, 46, 61));
+        c.drawRoundRect(16, 138, BOARD - 14, 145, 4, 4, paint);
+        float part = Math.max(0, Math.min(1, e.rpm / 5000f));
+        paint.setColor(e.rpm >= 4000 ? EnginePanel.RED : EnginePanel.BLUE);
+        if (part > 0) c.drawRoundRect(16, 138, 16 + (BOARD - 30) * part, 145, 4, 4, paint);
+        if (e.faults.length > 0) write(c, "Fault " + e.faults[0], BOARD / 2, 166, 15, AMBER, medium, Paint.Align.CENTER);
     }
 
     private static float depth(float mark) {

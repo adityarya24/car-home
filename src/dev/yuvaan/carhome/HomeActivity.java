@@ -191,6 +191,13 @@ public class HomeActivity extends Activity {
             previewUntil = android.os.SystemClock.uptimeMillis() + 15000;
             onSpeed(intent.getIntExtra("speed", 0), true);
         }
+        // --es engine demo: the engine screen; --es engine drive: a minute of the driving look.
+        String look = intent.getStringExtra("engine");
+        if (look != null) {
+            closeFuel();
+            if (look.equals("demo")) openEngine();
+            demo(look.equals("drive"));
+        }
         String map = intent.getStringExtra("map");
         if (map != null) {
             getSharedPreferences("map", MODE_PRIVATE).edit().putString("map", map).apply();
@@ -215,6 +222,52 @@ public class HomeActivity extends Activity {
     private FuelPanel fuel;
     private TextView fuelTile, lightTile;
 
+    private EnginePanel engine;
+
+    private void openEngine() {
+        closeFuel();
+        engine = new EnginePanel(this, () -> demo(false), this::stopDemo);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+        lp.rightMargin = Ui.dp(this, Dock.WIDTH_DP);
+        root.addView(engine, lp);
+        engine.show(null);
+    }
+
+    // Made-up readings, for a look without a car. Never saved, and gone as soon
+    // as the engine screen closes or the car really moves.
+    private void demo(boolean driving) {
+        stopDemo();
+        long from = android.os.SystemClock.uptimeMillis();
+        demoTick = new Runnable() {
+            @Override
+            public void run() {
+                float t = (android.os.SystemClock.uptimeMillis() - from) / 1000f;
+                if (speed.driving() || driving && t > 60) {
+                    stopDemo();
+                    return;
+                }
+                Engine e = Engine.demo(t);
+                if (engine != null) engine.show(e);
+                if (driving) {
+                    previewUntil = android.os.SystemClock.uptimeMillis() + 1000;
+                    drive.setEngine(e);
+                    onSpeed(e.kmh, true);
+                }
+                main.postDelayed(this, 100);
+            }
+        };
+        main.post(demoTick);
+    }
+
+    private void stopDemo() {
+        if (demoTick != null) main.removeCallbacks(demoTick);
+        demoTick = null;
+        drive.setEngine(null);
+        if (engine != null) engine.show(null);
+    }
+
+    private Runnable demoTick;
+
     // paid: what a spoken fill said, or "".
     void openFuel(String paid, boolean full) {
         closeFuel();
@@ -225,10 +278,16 @@ public class HomeActivity extends Activity {
         root.addView(fuel, lp);
     }
 
+    // Whichever panel is over the home screen, fuel or engine.
     private boolean closeFuel() {
         boolean open = fuel != null && fuel.isAttachedToWindow();
         if (open) fuel.close();
         fuel = null;
+        if (engine != null && engine.isAttachedToWindow()) {
+            engine.close();
+            open = true;
+        }
+        engine = null;
         return open;
     }
 
@@ -281,7 +340,8 @@ public class HomeActivity extends Activity {
         row.addView(left, new LinearLayout.LayoutParams(0, -1, LEFT_WEIGHT));
 
         drive = new DriveView(this);
-        // Long press for every installed app.
+        // Tap for the engine screen, long press for every installed app.
+        drive.setOnClickListener(v -> openEngine());
         drive.setOnLongClickListener(v -> {
             startActivity(new Intent(this, AppsActivity.class));
             return true;
