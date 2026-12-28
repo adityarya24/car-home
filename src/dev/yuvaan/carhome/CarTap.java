@@ -45,6 +45,7 @@ public class CarTap extends AccessibilityService {
     private static long resultsAt;
     private static boolean tapped;
     private static String songBefore;
+    private static long atBefore;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private View edge;
@@ -59,7 +60,10 @@ public class CarTap extends AccessibilityService {
     // Spotify results for this query: tap the first one. A song plays at once;
     // a playlist, album or artist opens its page, where Play is pressed too.
     static void firstSongSoon(String query) {
-        songBefore = HomeActivity.spotifySong();
+        // Paused counts: music stops while the box listens, and the old song
+        // coming back afterwards is not the new one.
+        songBefore = HomeActivity.spotifySong(true);
+        atBefore = HomeActivity.spotifyAt();
         arm(HomeActivity.MUSIC, query);
     }
 
@@ -271,8 +275,9 @@ public class CarTap extends AccessibilityService {
     private void playSong(AccessibilityNodeInfo root) {
         long now = SystemClock.uptimeMillis();
         if (tapped) {
-            String song = HomeActivity.spotifySong();
-            if (song != null && !song.equals(songBefore)) {
+            String song = HomeActivity.spotifySong(false);
+            // Asking for the same song again starts it over.
+            if (song != null && (!song.equals(songBefore) || HomeActivity.spotifyAt() < atBefore)) {
                 Log.i(TAG, "Song started");
                 wantPkg = null;
                 HomeActivity.backHomeSoon();

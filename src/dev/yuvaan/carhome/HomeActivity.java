@@ -23,6 +23,7 @@ import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -691,19 +692,29 @@ public class HomeActivity extends Activity {
         return true;
     }
 
-    // The song Spotify is playing now, or null.
-    static String spotifySong() {
+    // Spotify's song now, or null; a paused one only if asked for.
+    static String spotifySong(boolean orPaused) {
+        MediaController c = spotify();
+        if (c == null || !orPaused && c.getPlaybackState().getState() != PlaybackState.STATE_PLAYING) return null;
+        MediaMetadata m = c.getMetadata();
+        return m.getString(MediaMetadata.METADATA_KEY_TITLE) + " / " + m.getString(MediaMetadata.METADATA_KEY_ARTIST);
+    }
+
+    // How far into that song it is, in ms.
+    static long spotifyAt() {
+        MediaController c = spotify();
+        if (c == null) return 0;
+        PlaybackState st = c.getPlaybackState();
+        boolean moving = st.getState() == PlaybackState.STATE_PLAYING;
+        return st.getPosition() + (moving ? SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime() : 0);
+    }
+
+    private static MediaController spotify() {
         HomeActivity h = live;
         if (h == null) return null;
         try {
             for (MediaController c : h.sessions.getActiveSessions(new ComponentName(h, MediaListener.class))) {
-                PlaybackState st = c.getPlaybackState();
-                MediaMetadata m = c.getMetadata();
-                if (MUSIC.equals(c.getPackageName()) && m != null && st != null
-                        && st.getState() == PlaybackState.STATE_PLAYING) {
-                    return m.getString(MediaMetadata.METADATA_KEY_TITLE) + " / "
-                            + m.getString(MediaMetadata.METADATA_KEY_ARTIST);
-                }
+                if (MUSIC.equals(c.getPackageName()) && c.getMetadata() != null && c.getPlaybackState() != null) return c;
             }
         } catch (SecurityException e) {
             Log.w("CarHomeVoice", "No media access");
@@ -721,7 +732,7 @@ public class HomeActivity extends Activity {
         HomeActivity h = live;
         if (h == null) return;
         h.main.postDelayed(() -> {
-            if (spotifySong() != null) h.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            if (spotifySong(false) != null) h.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             else if (tries > 1) backHome(tries - 1);
         }, 1000);
