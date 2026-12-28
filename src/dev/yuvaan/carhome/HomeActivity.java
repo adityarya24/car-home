@@ -20,9 +20,6 @@ import android.location.Location;
 import android.location.LocationManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
-import android.app.SearchManager;
-import android.provider.MediaStore;
-import android.media.browse.MediaBrowser;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.net.Uri;
@@ -59,7 +56,6 @@ public class HomeActivity extends Activity {
     static final String SETTINGS = "com.android.settings";
     // The music app the dock, the card and spoken "play" use (Spotify since 30 Nov 2026).
     static final String MUSIC = "com.spotify.music";
-    static final String MUSIC_BROWSER = "com.spotify.mediabrowserservice.mediabrowserservice.SpotifyMediaBrowserService";
     private static final String MEDIA = "media", LAST_APP = "lastApp", WAS_PLAYING = "wasPlaying", RESUMED_BOOT = "resumedBoot";
     static final String CARPLAY = "com.suding.speedplay";
     static final String DIALER = "com.google.android.dialer";
@@ -635,61 +631,40 @@ public class HomeActivity extends Activity {
         return true;
     }
 
-    // A spoken "play". Spotify's search intent only opens results. Its live
-    // session plays a search; with no session yet, try its media browser,
-    // then open the search and press Play on the first result.
-    static boolean playFromSearch(String query) {
+    // The song Spotify is playing now, or null.
+    static String spotifySong() {
         HomeActivity h = live;
-        if (h == null) return false;
-        // Spotify's browser only lets in its own allowlist ("No root for
-        // client"), but its live media session takes playFromSearch.
+        if (h == null) return null;
         try {
             for (MediaController c : h.sessions.getActiveSessions(new ComponentName(h, MediaListener.class))) {
                 PlaybackState st = c.getPlaybackState();
-                if (MUSIC.equals(c.getPackageName()) && st != null
-                        && (st.getActions() & PlaybackState.ACTION_PLAY_FROM_SEARCH) != 0) {
-                    c.getTransportControls().playFromSearch(query, new Bundle());
-                    Log.i("CarHomeVoice", "Spotify session playFromSearch " + query);
-                    return true;
+                MediaMetadata m = c.getMetadata();
+                if (MUSIC.equals(c.getPackageName()) && m != null && st != null
+                        && st.getState() == PlaybackState.STATE_PLAYING) {
+                    return m.getString(MediaMetadata.METADATA_KEY_TITLE) + " / "
+                            + m.getString(MediaMetadata.METADATA_KEY_ARTIST);
                 }
             }
         } catch (SecurityException e) {
-            Log.w("CarHomeVoice", "No media access; trying Spotify's browser");
+            Log.w("CarHomeVoice", "No media access");
         }
-        MediaBrowser[] b = new MediaBrowser[1];
-        b[0] = new MediaBrowser(h, new ComponentName(MUSIC, MUSIC_BROWSER),
-                new MediaBrowser.ConnectionCallback() {
-                    @Override
-                    public void onConnected() {
-                        new MediaController(h, b[0].getSessionToken()).getTransportControls()
-                                .playFromSearch(query, new Bundle());
-                        Log.i("CarHomeVoice", "Spotify browser playFromSearch " + query);
-                        backHomeSoon();
-                        h.main.postDelayed(b[0]::disconnect, 30000);
-                    }
-
-                    @Override
-                    public void onConnectionFailed() {
-                        Log.w("CarHomeVoice", "Spotify browser refused us; searching and pressing Play");
-                        CarTap.pressSoon(MUSIC, "Play");
-                        backHomeSoon();
-                        h.startActivity(new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-                                .putExtra(SearchManager.QUERY, query).setPackage(MUSIC)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                    }
-                }, null);
-        b[0].connect();
-        return true;
+        return null;
     }
 
-    // After a spoken "play", come back home once the song has started.
+    // After a spoken "play", come back home once the song is running. It can
+    // drop back to loading right after it starts, so look more than once.
     static void backHomeSoon() {
+        backHome(8);
+    }
+
+    private static void backHome(int tries) {
         HomeActivity h = live;
         if (h == null) return;
         h.main.postDelayed(() -> {
-            if (h.playing()) h.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            if (spotifySong() != null) h.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        }, 7000);
+            else if (tries > 1) backHome(tries - 1);
+        }, 1000);
     }
 
     // True when pkg runs inside one of the home-screen panels.

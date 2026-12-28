@@ -8,7 +8,6 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.MediaStore;
 import android.speech.RecognizerIntent;
 import android.util.Log;
 import android.view.Gravity;
@@ -253,11 +252,11 @@ public class VoiceKey extends Activity {
                         .putExtra("full", spoken.toLowerCase(java.util.Locale.ROOT).contains("full")));
                 break;
             case PLAY_MUSIC:
-                if (!HomeActivity.playFromSearch(c.query)) {
-                    start(new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-                            .putExtra(SearchManager.QUERY, c.query)
-                            .setPackage(HomeActivity.MUSIC));
-                }
+                // A search link: Spotify accepts "play from search" from us, both
+                // as an intent and on its session, and then plays nothing.
+                start(new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(c.query)))
+                        .setPackage(HomeActivity.MUSIC));
+                CarTap.firstSongSoon(c.query);
                 break;
             case PLAY_VIDEO:
                 // A results link, since YouTube ignores ACTION_SEARCH while a video is open.

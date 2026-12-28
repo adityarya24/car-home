@@ -133,10 +133,11 @@ final class VoiceCommand {
         return new VoiceCommand(Kind.SEARCH, spoken.trim());
     }
 
-    // "arijit ke gaane" -> "arijit", "arijit song" -> "arijit"; the rest is the search.
+    // "arijit ke gaane" -> "arijit songs", which finds a playlist where "arijit"
+    // or "happy" alone finds one song; "kesariya gaana" -> "kesariya".
     private static String songs(String q) {
-        String t = q.replaceAll(" (?:ke|ka|ki) (?:gaane|gane|gaana|gana|songs?)$", "")
-                .replaceAll(" (?:songs?|gaane|gane|gaana|gana)$", "").trim();
+        String t = q.replaceAll(" (?:(?:ke|ka|ki) )?(?:gaane|gane|songs)$", " songs")
+                .replaceAll(" (?:(?:ke|ka|ki) )?(?:song|gaana|gana)$", "").trim();
         return t.isEmpty() ? q.trim() : t;
     }
 

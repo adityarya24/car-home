@@ -2,9 +2,12 @@ package dev.yuvaan.carhome;
 
 import android.accessibilityservice.AccessibilityService;
 import android.annotation.SuppressLint;
+import android.accessibilityservice.GestureDescription;
 import android.content.Context;
 import android.provider.Settings;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -18,10 +21,9 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.Locale;
 
-// Presses one button for a spoken command: "Shuffle" on YT Music's search
-// results, or the first video on YouTube's. Neither app plays straight from
-// a search for us, so this finishes the job. It only acts for a few seconds
-// after a command, and only in those two apps.
+// Finishes a spoken "play": the first result on Spotify's search page, or the
+// first video on YouTube's. Neither app plays straight from a search for us.
+// It only acts for a few seconds after a command, and only in those two apps.
 //
 // It also gives back the left-edge swipe for Back that the box's own
 // launcher had: full-screen apps like Netflix hide the side bar, and there
@@ -36,24 +38,29 @@ public class CarTap extends AccessibilityService {
 
     private static volatile CarTap current;
     private static String wantPkg;
-    private static String[] wantLabels;
-    private static boolean wantVideo;
     private static String wantQuery;
     private static long from, until;
+    // Spotify: when the results were first seen, whether the first one has been
+    // tapped, and the song that was on before.
+    private static long resultsAt;
+    private static boolean tapped;
+    private static String songBefore;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private View edge;
     private Dock dock;
 
-    // Labels are tried in order: an exact button text or description.
-    static void pressSoon(String pkg, String... labels) {
-        arm(pkg, labels, false, null);
-    }
-
     // YouTube results for this query: tap the first video. Waits until the
     // search box shows the query, so an older results page isn't used.
     static void firstVideoSoon(String pkg, String query) {
-        arm(pkg, new String[0], true, query.toLowerCase(Locale.ROOT));
+        arm(pkg, query);
+    }
+
+    // Spotify results for this query: tap the first one. A song plays at once;
+    // a playlist, album or artist opens its page, where Play is pressed too.
+    static void firstSongSoon(String query) {
+        songBefore = HomeActivity.spotifySong();
+        arm(HomeActivity.MUSIC, query);
     }
 
     // The box's own app (carsyso) rewrites the enabled accessibility list on
@@ -80,11 +87,11 @@ public class CarTap extends AccessibilityService {
         return current != null;
     }
 
-    private static void arm(String pkg, String[] labels, boolean video, String query) {
+    private static void arm(String pkg, String query) {
         wantPkg = pkg;
-        wantLabels = labels;
-        wantVideo = video;
-        wantQuery = query;
+        wantQuery = query.trim().toLowerCase(Locale.ROOT);
+        resultsAt = 0;
+        tapped = false;
         from = SystemClock.uptimeMillis() + SETTLE_MS;
         until = from + GIVE_UP_MS;
         CarTap t = current;
@@ -232,25 +239,22 @@ public class CarTap extends AccessibilityService {
         if (wantPkg == null) return;
         if (SystemClock.uptimeMillis() > until) {
             Log.w(TAG, "Gave up looking in " + wantPkg);
+            boolean music = tapped;
             wantPkg = null;
+            if (music) HomeActivity.backHomeSoon();
             return;
         }
         if (SystemClock.uptimeMillis() < from) return;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null || root.getPackageName() == null || !wantPkg.contentEquals(root.getPackageName())) return;
-        AccessibilityNodeInfo hit = null;
-        if (wantVideo) {
-            if (wantQuery != null && find(root, n -> text(n).equals(wantQuery)) == null) return;
-            // Results read "<title> - <length> - ... - play video"; the mini player
-            // is just "play video", so skip that one.
-            hit = find(root, n -> desc(n).endsWith(" - play video"));
-        } else {
-            for (String label : wantLabels) {
-                String l = label.toLowerCase(Locale.ROOT);
-                hit = find(root, n -> text(n).equals(l) || desc(n).equals(l));
-                if (hit != null) break;
-            }
+        if (HomeActivity.MUSIC.equals(wantPkg)) {
+            playSong(root);
+            return;
         }
+        if (find(root, n -> text(n).equals(wantQuery)) == null) return;
+        // Results read "<title> - <length> - ... - play video"; the mini player
+        // is just "play video", so skip that one.
+        AccessibilityNodeInfo hit = find(root, n -> desc(n).endsWith(" - play video"));
         if (hit == null) return;
         for (AccessibilityNodeInfo n = hit; n != null; n = n.getParent()) {
             if (n.isClickable()) {
@@ -260,6 +264,64 @@ public class CarTap extends AccessibilityService {
                 return;
             }
         }
+    }
+
+    // Spotify gives its result rows no text and no click action, so they are
+    // found by place and touched like a finger would.
+    private void playSong(AccessibilityNodeInfo root) {
+        long now = SystemClock.uptimeMillis();
+        if (tapped) {
+            String song = HomeActivity.spotifySong();
+            if (song != null && !song.equals(songBefore)) {
+                Log.i(TAG, "Song started");
+                wantPkg = null;
+                HomeActivity.backHomeSoon();
+                return;
+            }
+            // The page's own button ("Play playlist", or just "Play" on an
+            // album), not the mini player's on the left.
+            Rect page = bounds(root);
+            AccessibilityNodeInfo play = find(root, n -> (desc(n).equals("play") || desc(n).startsWith("play "))
+                    && bounds(n).left > page.left + page.width() * 3 / 10);
+            if (play == null || now < resultsAt) return;
+            Rect at = bounds(play);
+            if (!at.intersect(page) || at.height() < Ui.dp(this, 8)) return;
+            Log.i(TAG, "Pressing \"" + desc(play) + "\"");
+            touch(at.centerX(), at.centerY());
+            resultsAt = now + 2500; // time to start before pressing again
+            return;
+        }
+        AccessibilityNodeInfo box = find(root, n -> n.isEditable() && text(n).equals(wantQuery));
+        if (box == null) return;
+        int under = bounds(box).bottom;
+        // The filters above the results scroll too, but sideways and labelled.
+        AccessibilityNodeInfo list = find(root, n -> n.isScrollable() && desc(n).isEmpty() && bounds(n).top > under);
+        AccessibilityNodeInfo row = list == null || list.getChildCount() == 0 ? null : list.getChild(0);
+        if (row == null || bounds(row).height() < Ui.dp(this, 40)) {
+            resultsAt = 0;
+            return;
+        }
+        if (resultsAt == 0) resultsAt = now;
+        if (now - resultsAt < SETTLE_MS) return; // pictures and order settle first
+        Rect at = bounds(row);
+        Log.i(TAG, "Tapping the first result");
+        touch(at.left + at.width() / 4, at.centerY());
+        tapped = true;
+        resultsAt = now + 1000;
+        until = now + 8000;
+    }
+
+    private void touch(int x, int y) {
+        Path p = new Path();
+        p.moveTo(x, y);
+        dispatchGesture(new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null);
+    }
+
+    private static Rect bounds(AccessibilityNodeInfo n) {
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        return r;
     }
 
     private interface Test { boolean ok(AccessibilityNodeInfo n); }
